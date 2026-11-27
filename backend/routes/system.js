@@ -204,6 +204,7 @@ router.get('/config', asyncHandler(async (req, res) => {
             websiteAnalytics: config['website_analytics'] || '',
             footerCopyright: config['footer_copyright'] || '',
             hasVip: req.app.get('hasVip') || false,
+            frontendMods: req.app.get('frontendMods') || [],
             smtpReady: await isSmtpConfigured()
         }
     });

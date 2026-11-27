@@ -8,6 +8,7 @@ const state = reactive({
     allowRegistration: true,
     isFirstUser: false,
     hasVip: false,
+    frontendMods: [],
     afdianWebhookToken: '',
     afdianWebhookKey: '',
     afdianHomeUrl: '',
@@ -48,6 +49,7 @@ export const useSiteStore = () => {
                 state.websiteAnalytics = res.data.websiteAnalytics || ''
                 state.footerCopyright = res.data.footerCopyright || ''
                 state.hasVip = res.data.hasVip || false
+                state.frontendMods = res.data.frontendMods || []
 
                 // Update document title and meta
                 document.title = state.siteName

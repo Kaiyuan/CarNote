@@ -250,6 +250,7 @@ if (fs.existsSync(FRONTEND_PATH)) {
         if (req.path.startsWith('/api') ||
             req.path.startsWith('/uploads') ||
             req.path.startsWith('/data/upload') ||
+            req.path.startsWith('/mod-assets') ||
             req.path.startsWith('/assets') ||
             req.path.match(/\.\w+$/)) {  // 匹配包含文件扩展名的路径
             return next();
@@ -305,27 +306,30 @@ async function startServer() {
         };
 
         const loadedMods = [];
+        const frontendMods = [];
         let hasVip = false;
         const modCandidates = [];
 
         if (fs.existsSync(MOD_PATH)) {
             const directEntry = path.join(MOD_PATH, 'backend/index.js');
             if (fs.existsSync(directEntry)) {
-                modCandidates.push({ name: 'direct', entry: directEntry });
+                modCandidates.push({ name: 'direct', root: MOD_PATH, entry: directEntry });
             }
             for (const entry of fs.readdirSync(MOD_PATH, { withFileTypes: true })) {
                 if (!entry.isDirectory() || entry.name === 'backend' || entry.name === 'frontend') continue;
-                const modEntry = path.join(MOD_PATH, entry.name, 'backend/index.js');
+                const modRoot = path.join(MOD_PATH, entry.name);
+                const modEntry = path.join(modRoot, 'backend/index.js');
                 if (fs.existsSync(modEntry)) {
-                    modCandidates.push({ name: entry.name, entry: modEntry });
+                    modCandidates.push({ name: entry.name, root: modRoot, entry: modEntry });
                 }
             }
         }
 
         // 开发/旧版兼容：若外部未挂载 vip，则检查内置 ../vip/backend/index.js
-        const legacyVipEntry = path.join(__dirname, '../vip/backend/index.js');
+        const legacyVipRoot = path.join(__dirname, '../vip');
+        const legacyVipEntry = path.join(legacyVipRoot, 'backend/index.js');
         if (!modCandidates.some(m => m.name === 'vip') && fs.existsSync(legacyVipEntry)) {
-            modCandidates.push({ name: 'vip', entry: legacyVipEntry });
+            modCandidates.push({ name: 'vip', root: legacyVipRoot, entry: legacyVipEntry });
         }
 
         for (const candidate of modCandidates) {
@@ -334,14 +338,34 @@ async function startServer() {
                 const mod = require(candidate.entry);
                 if (typeof mod.init === 'function') {
                     await mod.init(app, express, modContext);
+                    const modName = mod.name || candidate.name;
                     loadedMods.push({
-                        name: mod.name || candidate.name,
+                        name: modName,
                         version: mod.version || '1.0.0'
                     });
-                    if (candidate.name === 'vip' || mod.name === 'vip' || fs.existsSync(path.join(path.dirname(candidate.entry), 'routes/membership.js'))) {
+                    const isVipMod = candidate.name === 'vip' || mod.name === 'vip' || fs.existsSync(path.join(path.dirname(candidate.entry), 'routes/membership.js'));
+                    if (isVipMod) {
                         hasVip = true;
                     }
-                    console.log(`[MOD] 模块加载成功: ${mod.name || candidate.name}`);
+
+                    // 若模块包含前端代码 (frontend/index.js)，将其静态托管供前端运行时动态加载
+                    const modFrontendDir = path.join(candidate.root, 'frontend');
+                    if (fs.existsSync(path.join(modFrontendDir, 'index.js'))) {
+                        const mountName = isVipMod ? 'vip' : candidate.name;
+                        const baseUrl = `/mod-assets/${mountName}`;
+                        app.use(baseUrl, express.static(modFrontendDir, {
+                            dotfiles: 'deny',
+                            index: false
+                        }));
+                        frontendMods.push({
+                            name: mountName,
+                            baseUrl,
+                            entry: `${baseUrl}/index.js`
+                        });
+                        console.log(`[MOD] 已挂载模块前端资源: ${baseUrl}`);
+                    }
+
+                    console.log(`[MOD] 模块加载成功: ${modName}`);
                 } else {
                     console.warn(`[MOD] 模块 ${candidate.name} 未导出 init(app, express, context) 函数，已跳过`);
                 }
@@ -352,6 +376,7 @@ async function startServer() {
 
         app.set('hasVip', hasVip);
         app.set('loadedMods', loadedMods);
+        app.set('frontendMods', frontendMods);
         if (loadedMods.length === 0) {
             console.log('[MOD] 未检测到外部扩展模块，以基础模式运行');
         }

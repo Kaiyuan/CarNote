@@ -3,6 +3,8 @@
  */
 
 import { createRouter, createWebHistory } from 'vue-router'
+import { useSiteStore } from '../utils/siteStore'
+import { loadModFile } from '../utils/modLoader'
 
 // 懒加载页面组件
 const Home = () => import('../views/Home.vue')
@@ -19,15 +21,17 @@ const Insurance = () => import('../views/Insurance.vue')
 const InsuranceDetail = () => import('../views/InsuranceDetail.vue')
 const Messages = () => import('../views/Messages.vue')
 
-// VIP 会员中心路由 - 条件导入
+// 扩展中心路由 - 支持构建时导入或运行时从 /mod-assets 动态加载
 const MembershipAdmin = () => {
-    // 检查 VIP 模块是否存在
     if (typeof __HAS_VIP__ !== 'undefined' && __HAS_VIP__) {
         return import('@vip/views/MembershipAdmin.vue')
-    } else {
-        // 如果 VIP 模块不存在，返回一个占位组件
-        return Promise.resolve({ default: { template: '<div>VIP 模块未安装</div>' } })
     }
+    const siteStore = useSiteStore()
+    const vipMod = siteStore.state.frontendMods?.find(m => m.name === 'vip')
+    if (vipMod) {
+        return loadModFile(`${vipMod.baseUrl}/views/MembershipAdmin.vue`)
+    }
+    return Promise.resolve({ default: { template: '<div class="p-4 text-center">扩展模块未安装</div>' } })
 }
 
 // 路由配置

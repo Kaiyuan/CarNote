@@ -653,7 +653,16 @@ onMounted(async () => {
       vipStore.value = useVipStore()
       vipStore.value.fetchStatus()
     } catch (e) {
-      logger.error('[VIP] 加载 Store 失败:', e)
+      logger.error('[MOD] 加载 Store 失败:', e)
+    }
+  } else if (siteStore.state.frontendMods?.some(m => m.name === 'vip')) {
+    try {
+      const { loadModFile } = await import('../utils/modLoader')
+      const { useVipStore } = await loadModFile('@vip/utils/vipStore.js')
+      vipStore.value = useVipStore()
+      vipStore.value.fetchStatus()
+    } catch (e) {
+      logger.error('[MOD] 运行时加载扩展 Store 失败:', e)
     }
   }
   loadVehicles()

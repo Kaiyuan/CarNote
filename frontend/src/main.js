@@ -77,9 +77,29 @@ import SelectButton from 'primevue/selectbutton'
 
 import Sidebar from 'primevue/sidebar'
 
+// 防御 PrimeVue Tooltip 在目标节点为 null 或非元素节点（如未注册异步/动态组件占位）时抛出 $_ptooltipModifiers 错误
+const safeTooltip = {
+    mounted(el, binding) {
+        if (!el || el.nodeType !== 1) return
+        Tooltip.mounted?.(el, binding)
+    },
+    updated(el, binding) {
+        if (!el || el.nodeType !== 1) return
+        Tooltip.updated?.(el, binding)
+    },
+    beforeUnmount(el, binding) {
+        if (!el || el.nodeType !== 1) return
+        Tooltip.beforeUnmount?.(el, binding)
+    },
+    unmounted(el, binding) {
+        if (!el || el.nodeType !== 1) return
+        Tooltip.unmounted?.(el, binding)
+    }
+}
+
 app.component('Avatar', Avatar)
 app.component('Badge', Badge)
-app.directive('tooltip', Tooltip)
+app.directive('tooltip', safeTooltip)
 app.component('SelectButton', SelectButton)
 app.component('Sidebar', Sidebar)
 import Checkbox from 'primevue/checkbox'
@@ -97,18 +117,32 @@ app.component('TabView', TabView)
 app.component('TabPanel', TabPanel)
 app.component('MultiSelect', MultiSelect)
 
-// --- VIP 模块加载封装 ---
+import { useSiteStore } from './utils/siteStore'
+import { loadExternalMods } from './utils/modLoader'
+
+// --- 扩展模块加载封装 ---
 const startApp = async () => {
-    // 先加载 VIP 模块（如果存在）
+    // 1. 构建时已内嵌模块的场景（本地开发或自带模块构建）
     if (typeof __HAS_VIP__ !== 'undefined' && __HAS_VIP__) {
         try {
             const vipModule = await import('@vip/index.js');
             if (vipModule && typeof vipModule.init === 'function') {
-                logger.info('[VIP] 正在加载前端 VIP 模块...');
+                logger.info('[MOD] 正在加载内置前端模块...');
                 await vipModule.init(app, router);
             }
         } catch (err) {
-            logger.error('[VIP] 加载前端 VIP 模块失败:', err);
+            logger.error('[MOD] 加载内置前端模块失败:', err);
+        }
+    } else {
+        // 2. 运行时动态检测后端挂载的外部扩展模块 (/app/mod/*)
+        try {
+            const siteStore = useSiteStore();
+            await siteStore.fetchConfig();
+            if (siteStore.state.frontendMods && siteStore.state.frontendMods.length > 0) {
+                await loadExternalMods(app, router, siteStore.state.frontendMods);
+            }
+        } catch (err) {
+            logger.error('[MOD] 运行时检测外部模块失败:', err);
         }
     }
 
