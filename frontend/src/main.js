@@ -77,23 +77,23 @@ import SelectButton from 'primevue/selectbutton'
 
 import Sidebar from 'primevue/sidebar'
 
-// 防御 PrimeVue Tooltip 在目标节点为 null 或非元素节点（如未注册异步/动态组件占位）时抛出 $_ptooltipModifiers 错误
+// 防御 PrimeVue Tooltip 在目标节点为 null 或内部 getTarget(el) 返回 null 时抛出 $_ptooltipModifiers 错误
 const safeTooltip = {
     mounted(el, binding) {
         if (!el || el.nodeType !== 1) return
-        Tooltip.mounted?.(el, binding)
+        try { Tooltip.mounted?.(el, binding) } catch (_) {}
     },
     updated(el, binding) {
         if (!el || el.nodeType !== 1) return
-        Tooltip.updated?.(el, binding)
+        try { Tooltip.updated?.(el, binding) } catch (_) {}
     },
     beforeUnmount(el, binding) {
         if (!el || el.nodeType !== 1) return
-        Tooltip.beforeUnmount?.(el, binding)
+        try { Tooltip.beforeUnmount?.(el, binding) } catch (_) {}
     },
     unmounted(el, binding) {
         if (!el || el.nodeType !== 1) return
-        Tooltip.unmounted?.(el, binding)
+        try { Tooltip.unmounted?.(el, binding) } catch (_) {}
     }
 }
 

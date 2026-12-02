@@ -9,13 +9,19 @@ const logger = loggerModule.default
 
 let vipBaseUrl = '/mod-assets/vip'
 
+// Vite 打包的模块命名空间对象默认没有 __esModule: true，
+// 补充 __esModule: true 防止 vue3-sfc-loader 的 Babel interop 二次包装 default
+function asEsModule(mod) {
+    return Object.assign({ __esModule: true }, mod)
+}
+
 const baseModuleCache = {
-    vue: Vue,
-    'vue-router': VueRouter,
-    'primevue/usetoast': PrimeVueUseToast,
-    '@/api': apiModule,
-    '@/utils/siteStore': siteStoreModule,
-    '@/utils/logger': loggerModule
+    vue: asEsModule(Vue),
+    'vue-router': asEsModule(VueRouter),
+    'primevue/usetoast': asEsModule(PrimeVueUseToast),
+    '@/api': asEsModule(apiModule),
+    '@/utils/siteStore': asEsModule(siteStoreModule),
+    '@/utils/logger': asEsModule(loggerModule)
 }
 
 function resolveModSpecifier(specifier, refPath = '/mod-assets/') {
