@@ -2,7 +2,7 @@
 # 多阶段构建：前端构建 -> 后端运行
 
 # 1. 前端构建阶段
-FROM node:18-alpine AS frontend-builder
+FROM node:24-alpine AS frontend-builder
 WORKDIR /app
 # 复制所有 package.json
 COPY frontend/package*.json ./frontend/
@@ -19,7 +19,7 @@ RUN vite --version
 RUN npm run build
 
 # 2. 后端运行阶段
-FROM node:18-alpine
+FROM node:24-alpine
 
 # 安装 PostgreSQL 客户端工具用于备份 (从 edge 仓库获取最新版本以匹配服务器)
 RUN apk add --no-cache --repository=http://dl-cdn.alpinelinux.org/alpine/edge/main postgresql-client
@@ -29,7 +29,7 @@ WORKDIR /app
 # 复制后端依赖配置
 COPY backend/package*.json ./backend/
 WORKDIR /app/backend
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # 复制后端代码
 COPY backend/ .
