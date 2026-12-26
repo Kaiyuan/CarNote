@@ -161,111 +161,164 @@ function isPgConnectionError(err) {
 }
 
 /**
+ * 统一处理查询参数：Date 转 ISO 字符串，SQLite 布尔值转 1/0
+ */
+function processParams(params = []) {
+    return (params || []).map(p => {
+        if (p instanceof Date) return p.toISOString();
+        if (DB_TYPE === 'sqlite' && typeof p === 'boolean') return p ? 1 : 0;
+        return p;
+    });
+}
+
+/**
+ * 在指定 SQLite 连接上执行查询
+ */
+function runSqliteQuery(conn, sql, params = []) {
+    const processedParams = processParams(params);
+    return new Promise((resolve, reject) => {
+        const upperSql = sql.trim().toUpperCase();
+        if (upperSql.startsWith('SELECT') || upperSql.startsWith('PRAGMA') || upperSql.startsWith('WITH')) {
+            conn.all(sql, processedParams, (err, rows) => {
+                if (err) reject(err);
+                else resolve(rows ? rows.map(r => normalizeRowTimestamps(r)) : []);
+            });
+        } else {
+            conn.run(sql, processedParams, function (err) {
+                if (err) reject(err);
+                else resolve({
+                    lastID: this.lastID,
+                    changes: this.changes
+                });
+            });
+        }
+    });
+}
+
+/**
+ * 在指定 SQLite 连接上获取单行数据
+ */
+function runSqliteGet(conn, sql, params = []) {
+    const processedParams = processParams(params);
+    return new Promise((resolve, reject) => {
+        conn.get(sql, processedParams, (err, row) => {
+            if (err) reject(err);
+            else resolve(row ? normalizeRowTimestamps(row) : null);
+        });
+    });
+}
+
+/**
+ * 将 SQLite 风格 SQL 转换为 PostgreSQL 可执行语句
+ */
+function buildPgStatement(sql, params = []) {
+    if (sql.trim().toUpperCase().startsWith('PRAGMA')) {
+        return { pragma: true };
+    }
+
+    let pgSql = sql;
+    // PostgreSQL 使用 $1, $2 占位符而不是 ?
+    let placeholderIndex = 0;
+    pgSql = pgSql.replace(/\?/g, () => `$${++placeholderIndex}`);
+
+    // 兼容性修正：PostgreSQL LIKE 是区分大小写的，这里统一转为 ILIKE 以匹配 SQLite 行为
+    pgSql = pgSql.replace(/\s+LIKE\s+/gi, ' ILIKE ');
+
+    // 兼容性修正：PostgreSQL 布尔字段不支持直接与整数 0/1 进行 = 比较
+    pgSql = pgSql.replace(/\b(is_lent|is_reset_step|is_full|is_verified|is_disabled|is_default|is_active|is_pinned|success)\s*=\s*1\b/gi, '$1 = TRUE');
+    pgSql = pgSql.replace(/\b(is_lent|is_reset_step|is_full|is_verified|is_disabled|is_default|is_active|is_pinned|success)\s*=\s*0\b/gi, '$1 = FALSE');
+
+    const trimmedUpper = pgSql.trim().toUpperCase();
+    const isSelect = trimmedUpper.startsWith('SELECT') || trimmedUpper.startsWith('WITH');
+    const isInsert = trimmedUpper.startsWith('INSERT');
+
+    if (isInsert && !trimmedUpper.includes('RETURNING')) {
+        // 排除没有 id 列的表 (memberships 使用 user_id 作为主键，system_settings 使用 key 作为主键)
+        if (!pgSql.includes('system_settings') && !pgSql.includes('memberships')) {
+            pgSql += ' RETURNING id';
+        }
+    }
+
+    return {
+        pragma: false,
+        pgSql,
+        params: processParams(params),
+        isSelect,
+        isInsert
+    };
+}
+
+/**
+ * 统一转换 PostgreSQL 查询结果：聚合数字转为 Number，时间统一为 ISO
+ */
+function normalizePgRows(rows) {
+    return rows.map(row => {
+        const newRow = normalizeRowTimestamps({ ...row });
+        for (const key in newRow) {
+            if (/count|sum|avg|total|mileage|cost|amount|price|premium|claim_amount/i.test(key) && typeof newRow[key] === 'string') {
+                const val = Number(newRow[key]);
+                if (!isNaN(val)) newRow[key] = val;
+            }
+        }
+        return newRow;
+    });
+}
+
+/**
+ * 在指定 PostgreSQL 连接/连接池上执行 SQL
+ */
+async function runPgQuery(executor, sql, params = []) {
+    const stmt = buildPgStatement(sql, params);
+    if (stmt.pragma) {
+        return { changes: 0, lastID: null };
+    }
+
+    const result = await executor.query(stmt.pgSql, stmt.params);
+
+    if (stmt.isSelect) {
+        return normalizePgRows(result.rows);
+    }
+
+    // 兼容 SQLite 的非查询返回值
+    const resObj = {
+        changes: result.rowCount,
+        lastID: null
+    };
+
+    if (stmt.isInsert && result.rows && result.rows.length > 0) {
+        resObj.lastID = result.rows[0].id;
+    }
+
+    return resObj;
+}
+
+/**
  * 执行查询 - 统一接口
  * @param {string} sql - SQL 语句
  * @param {Array} params - 参数
  * @returns {Promise} 查询结果
  */
 function query(sql, params = []) {
-    // 确保任何传入的 Date 对象均以标准国际时间 (UTC ISO) 传入数据库，SQLite 将 boolean 映射为 1/0
-    const processedParams = (params || []).map(p => {
-        if (p instanceof Date) return p.toISOString();
-        if (DB_TYPE === 'sqlite' && typeof p === 'boolean') return p ? 1 : 0;
-        return p;
-    });
-
     if (DB_TYPE === 'sqlite') {
-        return new Promise((resolve, reject) => {
-            // 判断是 SELECT/PRAGMA 还是其他操作
-            const upperSql = sql.trim().toUpperCase();
-            if (upperSql.startsWith('SELECT') || upperSql.startsWith('PRAGMA')) {
-                db.all(sql, processedParams, (err, rows) => {
-                    if (err) reject(err);
-                    else resolve(rows ? rows.map(r => normalizeRowTimestamps(r)) : []);
-                });
-            } else {
-                db.run(sql, processedParams, function (err) {
-                    if (err) reject(err);
-                    else resolve({
-                        lastID: this.lastID,
-                        changes: this.changes
-                    });
-                });
-            }
-        });
-    } else {
-        // PostgreSQL 不支持 PRAGMA 指令，直接返回成功以兼容 SQLite 代码
-        if (sql.trim().toUpperCase().startsWith('PRAGMA')) {
-            return Promise.resolve({ changes: 0, lastID: null });
+        return runSqliteQuery(db, sql, params);
+    }
+    return executePgWithRetry(sql, params, 0);
+}
+
+/**
+ * 执行 PostgreSQL 查询，连接断开时最多重试两次（等待后重建连接）
+ */
+async function executePgWithRetry(sql, params = [], retryCount = 0) {
+    try {
+        return await runPgQuery(db, sql, params);
+    } catch (err) {
+        if (isPgConnectionError(err) && retryCount < 2) {
+            const delay = (retryCount + 1) * 2000; // 2s, 4s
+            console.warn(`PostgreSQL 连接中断，${delay / 1000}s 后重试 (第 ${retryCount + 1} 次)...`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            return executePgWithRetry(sql, params, retryCount + 1);
         }
-
-        // PostgreSQL 使用 $1, $2 占位符而不是 ?
-        let pgSql = sql.replace(/\?/g, (match, offset) => {
-            const index = sql.substring(0, offset).split('?').length;
-            return `$${index}`;
-        });
-
-        // 兼容性修正：PostgreSQL LIKE 是区分大小写的，这里统一转为 ILIKE 以匹配 SQLite 行为
-        pgSql = pgSql.replace(/\s+LIKE\s+/gi, ' ILIKE ');
-
-        // 兼容性修正：PostgreSQL 布尔字段不支持直接与整数 0/1 进行 = 比较 (如 is_lent = 1, is_active = 1 等)
-        pgSql = pgSql.replace(/\b(is_lent|is_reset_step|is_full|is_verified|is_disabled|is_default|is_active|is_pinned|success)\s*=\s*1\b/gi, '$1 = TRUE');
-        pgSql = pgSql.replace(/\b(is_lent|is_reset_step|is_full|is_verified|is_disabled|is_default|is_active|is_pinned|success)\s*=\s*0\b/gi, '$1 = FALSE');
-
-        const isInsert = pgSql.trim().toUpperCase().startsWith('INSERT');
-        if (isInsert && !pgSql.toUpperCase().includes('RETURNING')) {
-            // 排除没有 id 列的表 (memberships 使用 user_id 作为主键，system_settings 使用 key 作为主键)
-            if (!pgSql.includes('system_settings') && !pgSql.includes('memberships')) {
-                pgSql += ' RETURNING id';
-            }
-        }
-
-        // 执行 PG 查询，连接断开时最多重试一次（等待 2s 后重建连接）
-        const executePgQuery = async (retryCount = 0) => {
-            try {
-                const result = await db.query(pgSql, processedParams);
-
-                // 如果是查询语句，直接返回 rows
-                if (pgSql.trim().toUpperCase().startsWith('SELECT')) {
-                    // 修正：确保 COUNT(*)、SUM、AVG 等聚合函数返回的是数字而非字符串，并统一时间为国际时间
-                    const rows = result.rows.map(row => {
-                        const newRow = normalizeRowTimestamps({ ...row });
-                        for (const key in newRow) {
-                            // 如果键包含 count, sum, avg 或 total，尝试转换为数字
-                            if (/count|sum|avg|total|mileage|cost|amount/i.test(key) && typeof newRow[key] === 'string') {
-                                const val = Number(newRow[key]);
-                                if (!isNaN(val)) newRow[key] = val;
-                            }
-                        }
-                        return newRow;
-                    });
-                    return rows;
-                }
-
-                // 兼容 SQLite 的非查询返回值
-                const resObj = {
-                    changes: result.rowCount,
-                    lastID: null
-                };
-
-                if (isInsert && result.rows && result.rows.length > 0) {
-                    resObj.lastID = result.rows[0].id;
-                }
-
-                return resObj;
-            } catch (err) {
-                // 连接断开类错误：等待后重试一次（让连接池重建新连接）
-                if (isPgConnectionError(err) && retryCount < 2) {
-                    const delay = (retryCount + 1) * 2000; // 2s, 4s
-                    console.warn(`PostgreSQL 连接中断，${delay / 1000}s 后重试 (第 ${retryCount + 1} 次)...`);
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    return executePgQuery(retryCount + 1);
-                }
-                throw err;
-            }
-        };
-
-        return executePgQuery();
+        throw err;
     }
 }
 
@@ -273,17 +326,10 @@ function query(sql, params = []) {
  * 获取单行数据
  */
 function get(sql, params = []) {
-    const processedParams = (params || []).map(p => (p instanceof Date ? p.toISOString() : p));
     if (DB_TYPE === 'sqlite') {
-        return new Promise((resolve, reject) => {
-            db.get(sql, processedParams, (err, row) => {
-                if (err) reject(err);
-                else resolve(row ? normalizeRowTimestamps(row) : null);
-            });
-        });
-    } else {
-        return query(sql, processedParams).then(rows => rows[0] || null);
+        return runSqliteGet(db, sql, params);
     }
+    return query(sql, params).then(rows => (Array.isArray(rows) ? (rows[0] || null) : null));
 }
 
 /**
@@ -332,23 +378,25 @@ function closeDatabase() {
 
 /**
  * 数据库事务处理
- * @param {Function} callback - 事务回调函数，接收 db 实例
+ * 回调参数为事务内查询接口 { query, get }，保证操作在同一个连接/事务中执行
  */
 async function transaction(callback) {
     if (DB_TYPE === 'sqlite') {
         return new Promise((resolve, reject) => {
             db.serialize(async () => {
+                const tx = {
+                    query: (sql, params = []) => runSqliteQuery(db, sql, params),
+                    get: (sql, params = []) => runSqliteGet(db, sql, params)
+                };
                 db.run('BEGIN TRANSACTION');
                 try {
-                    await callback(db);
+                    await callback(tx);
                     db.run('COMMIT', (err) => {
                         if (err) reject(err);
                         else resolve();
                     });
                 } catch (error) {
-                    db.run('ROLLBACK', () => {
-                        reject(error);
-                    });
+                    db.run('ROLLBACK', () => reject(error));
                 }
             });
         });
@@ -356,7 +404,14 @@ async function transaction(callback) {
         const client = await db.connect();
         try {
             await client.query('BEGIN');
-            await callback(client);
+            const tx = {
+                query: (sql, params = []) => runPgQuery(client, sql, params),
+                get: async (sql, params = []) => {
+                    const result = await runPgQuery(client, sql, params);
+                    return Array.isArray(result) ? (result[0] || null) : null;
+                }
+            };
+            await callback(tx);
             await client.query('COMMIT');
         } catch (error) {
             await client.query('ROLLBACK');

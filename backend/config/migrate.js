@@ -466,46 +466,46 @@ async function migrateSQLite() {
             await query('PRAGMA legacy_alter_table = ON');
 
             try {
-                await transaction(async (db) => {
+                await transaction(async (tx) => {
                     // a. 获取所有待迁移表的当前行数，用于迁移后核对
                     const counts = {};
                     for (const table of tablesTemplates) {
-                        const res = await get(`SELECT COUNT(*) as cnt FROM ${table.name}`).catch(() => ({ cnt: 0 }));
+                        const res = await tx.get(`SELECT COUNT(*) as cnt FROM ${table.name}`).catch(() => ({ cnt: 0 }));
                         counts[table.name] = res.cnt;
                     }
 
                     // b. 重命名旧表
                     for (const table of tablesTemplates) {
-                        const exists = await get(`SELECT name FROM sqlite_master WHERE type='table' AND name='${table.name}'`);
+                        const exists = await tx.get(`SELECT name FROM sqlite_master WHERE type='table' AND name='${table.name}'`);
                         if (exists) {
                             // 如果 _old 已存在，先删除它（这通常是之前失败修复留下的残余）
-                            await query(`DROP TABLE IF EXISTS ${table.name}_old`);
-                            await query(`ALTER TABLE ${table.name} RENAME TO ${table.name}_old`);
+                            await tx.query(`DROP TABLE IF EXISTS ${table.name}_old`);
+                            await tx.query(`ALTER TABLE ${table.name} RENAME TO ${table.name}_old`);
                         }
                     }
 
                     // c. 创建新表
                     for (const table of tablesTemplates) {
-                        await query(table.template);
+                        await tx.query(table.template);
                     }
 
                     // d. 迁移数据并核对
                     for (const table of tablesTemplates) {
-                        const oldExists = await get(`SELECT name FROM sqlite_master WHERE type='table' AND name='${table.name}_old'`);
+                        const oldExists = await tx.get(`SELECT name FROM sqlite_master WHERE type='table' AND name='${table.name}_old'`);
                         if (oldExists) {
-                            const oldCols = await query(`PRAGMA table_info(${table.name}_old)`);
-                            const newCols = await query(`PRAGMA table_info(${table.name})`);
+                            const oldCols = await tx.query(`PRAGMA table_info(${table.name}_old)`);
+                            const newCols = await tx.query(`PRAGMA table_info(${table.name})`);
                             const commonCols = oldCols
                                 .map(c => c.name)
                                 .filter(name => newCols.some(nc => nc.name === name))
                                 .join(', ');
 
                             if (commonCols) {
-                                await query(`INSERT INTO ${table.name} (${commonCols}) SELECT ${commonCols} FROM ${table.name}_old`);
+                                await tx.query(`INSERT INTO ${table.name} (${commonCols}) SELECT ${commonCols} FROM ${table.name}_old`);
                             }
 
                             // 核对数据行数
-                            const newCountRes = await get(`SELECT COUNT(*) as cnt FROM ${table.name}`);
+                            const newCountRes = await tx.get(`SELECT COUNT(*) as cnt FROM ${table.name}`);
                             if (newCountRes.cnt < counts[table.name]) {
                                 throw new Error(`数据迁移校验失败: 表 ${table.name} 行数减少 (${counts[table.name]} -> ${newCountRes.cnt})。修复已回滚。`);
                             }
@@ -514,12 +514,12 @@ async function migrateSQLite() {
 
                     // e. 安全删除旧表 (统一在所有数据迁移完成后删除，防止外键引用错误)
                     for (const table of tablesTemplates) {
-                        await query(`DROP TABLE IF EXISTS ${table.name}_old`);
+                        await tx.query(`DROP TABLE IF EXISTS ${table.name}_old`);
                     }
 
                     // f. 重建索引
-                    await query("CREATE INDEX IF NOT EXISTS idx_vehicles_user_id ON vehicles(user_id)");
-                    await query("CREATE INDEX IF NOT EXISTS idx_energy_logs_vehicle_id ON energy_logs(vehicle_id)");
+                    await tx.query("CREATE INDEX IF NOT EXISTS idx_vehicles_user_id ON vehicles(user_id)");
+                    await tx.query("CREATE INDEX IF NOT EXISTS idx_energy_logs_vehicle_id ON energy_logs(vehicle_id)");
                 });
             } finally {
                 await query("PRAGMA legacy_alter_table = OFF");
@@ -561,8 +561,10 @@ async function syncSmtpEnvToDb() {
             await query(
                 "INSERT INTO system_settings (key, value) ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value",
                 [key, process.env[env]]
-            ).catch(async () => {
-                // SQLite 兼容性处理 (如果 ON CONFLICT 不支持)
+            ).catch(async (error) => {
+                // SQLite 旧版本兼容性处理 (如果 ON CONFLICT 不支持)
+                const DB_TYPE = process.env.DB_TYPE || 'sqlite';
+                if (DB_TYPE !== 'sqlite') throw error;
                 await query("INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)", [key, process.env[env]]);
             });
         }

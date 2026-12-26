@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { query, transaction } = require('../config/database');
+const { transaction } = require('../config/database');
 const { authenticateUser } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 
@@ -51,7 +51,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
     }
 
     try {
-        await transaction(async (db) => {
+        await transaction(async (tx) => {
             const vehicleIdMap = new Map();
             const partIdMap = new Map();
             const insuranceIdMap = new Map();
@@ -60,12 +60,12 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
             for (const vehicle of (data.vehicles || [])) {
                 // 检查是否已存在同车牌车辆
                 let targetId;
-                const existing = await query('SELECT id FROM vehicles WHERE plate_number = ? AND user_id = ?', [vehicle.plate_number, userId]);
+                const existing = await tx.query('SELECT id FROM vehicles WHERE plate_number = ? AND user_id = ?', [vehicle.plate_number, userId]);
 
                 if (existing && existing.length > 0) {
                     targetId = existing[0].id;
                 } else {
-                    const result = await query(
+                    const result = await tx.query(
                         'INSERT INTO vehicles (user_id, plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         [userId, vehicle.plate_number, vehicle.brand, vehicle.model, vehicle.year, vehicle.power_type, vehicle.current_mileage, vehicle.purchase_date, vehicle.photo_url, vehicle.description]
                     );
@@ -80,7 +80,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newVehicleId = vehicleIdMap.get(log.vehicle_id);
                     if (!newVehicleId) continue;
 
-                    await query(
+                    await tx.query(
                         'INSERT INTO energy_logs (vehicle_id, log_date, mileage, energy_type, amount, cost, unit_price, mileage_diff, consumption_per_100km, fuel_gauge_reading, is_full, is_reset_step, is_lent, lent_to, location_name, location_lat, location_lng, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         [newVehicleId, log.log_date, log.mileage, log.energy_type, log.amount, log.cost, log.unit_price, log.mileage_diff, log.consumption_per_100km, log.fuel_gauge_reading, log.is_full ? 1 : 0, log.is_reset_step ? 1 : 0, log.is_lent ? 1 : 0, log.lent_to || null, log.location_name, log.location_lat, log.location_lng, log.notes]
                     );
@@ -93,7 +93,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newVehicleId = vehicleIdMap.get(record.vehicle_id);
                     if (!newVehicleId) continue;
 
-                    await query(
+                    await tx.query(
                         'INSERT INTO maintenance_records (vehicle_id, maintenance_date, mileage, type, service_provider, description, cost, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                         [newVehicleId, record.maintenance_date, record.mileage, record.type, record.service_provider || record.shop_name, record.description, record.cost, record.notes]
                     );
@@ -106,7 +106,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newVehicleId = vehicleIdMap.get(part.vehicle_id);
                     if (!newVehicleId) continue;
 
-                    const result = await query(
+                    const result = await tx.query(
                         'INSERT INTO parts (vehicle_id, name, part_number, price, installed_date, installed_mileage, recommended_replacement_mileage, recommended_replacement_months, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         [newVehicleId, part.name, part.part_number, part.price, part.installed_date, part.installed_mileage, part.recommended_replacement_mileage, part.recommended_replacement_months, part.status, part.notes]
                     );
@@ -121,7 +121,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newVehicleId = partInfo ? partInfo.vehicleId : vehicleIdMap.get(replacement.vehicle_id);
                     if (!newVehicleId) continue;
 
-                    await query(
+                    await tx.query(
                         'INSERT INTO part_replacements (vehicle_id, part_id, replacement_date, mileage, cost, service_provider, notes) VALUES (?, ?, ?, ?, ?, ?, ?)',
                         [newVehicleId, partInfo ? partInfo.newId : null, replacement.replacement_date, replacement.mileage, replacement.cost, replacement.service_provider || replacement.shop_name, replacement.notes]
                     );
@@ -133,7 +133,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                 for (const insurance of data.insurances) {
                     const newVehicleId = insurance.vehicle_id ? (vehicleIdMap.get(insurance.vehicle_id) || null) : null;
 
-                    const result = await query(
+                    const result = await tx.query(
                         `INSERT INTO insurances
                          (user_id, vehicle_id, policy_number, insurance_company, start_date, end_date,
                           premium, type, policy_image_url, ocr_content, notes)
@@ -152,7 +152,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newInsuranceId = insuranceIdMap.get(claim.insurance_id);
                     if (!newInsuranceId) continue;
 
-                    await query(
+                    await tx.query(
                         `INSERT INTO insurance_claims
                          (insurance_id, user_id, claim_date, description, claim_amount, status, notes)
                          VALUES (?, ?, ?, ?, ?, ?, ?)`,
