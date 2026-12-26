@@ -19,6 +19,7 @@ router.post('/validate', authenticateUser, asyncHandler(async (req, res) => {
         vehicles: Array.isArray(data.vehicles) ? data.vehicles.length : 0,
         energyLogs: Array.isArray(data.energyLogs) ? data.energyLogs.length : 0,
         maintenanceRecords: Array.isArray(data.maintenanceRecords) ? data.maintenanceRecords.length : 0,
+        carCareRecords: Array.isArray(data.carCareRecords) ? data.carCareRecords.length : 0,
         parts: Array.isArray(data.parts) ? data.parts.length : 0,
         partReplacements: Array.isArray(data.partReplacements) ? data.partReplacements.length : 0,
         insurances: Array.isArray(data.insurances) ? data.insurances.length : 0,
@@ -43,7 +44,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
     const { data } = req.body;
 
     const dataKeys = [
-        'vehicles', 'energyLogs', 'maintenanceRecords', 'parts', 'partReplacements',
+        'vehicles', 'energyLogs', 'maintenanceRecords', 'carCareRecords', 'parts', 'partReplacements',
         'insurances', 'insuranceClaims'
     ];
     if (!data || !dataKeys.some(key => Array.isArray(data[key]))) {
@@ -99,6 +100,22 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     await tx.query(
                         'INSERT INTO maintenance_records (vehicle_id, maintenance_date, mileage, type, service_provider, description, cost, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                         [newVehicleId, record.maintenance_date, record.mileage, record.type, record.service_provider || record.shop_name, record.description, record.cost, record.notes]
+                    );
+                }
+            }
+
+            // 3.1 导入汽车美容/洗车记录
+            if (data.carCareRecords) {
+                for (const record of data.carCareRecords) {
+                    const newVehicleId = vehicleIdMap.get(record.vehicle_id);
+                    if (!newVehicleId) continue;
+
+                    const allowedTypes = ['wash', 'detailing', 'wax', 'interior', 'coating', 'other'];
+                    const serviceType = allowedTypes.includes(record.service_type) ? record.service_type : 'other';
+
+                    await tx.query(
+                        'INSERT INTO car_care_records (vehicle_id, care_date, mileage, service_type, service_provider, cost, description, location_name, location_lat, location_lng, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [newVehicleId, record.care_date, record.mileage, serviceType, record.service_provider || null, record.cost || null, record.description || null, record.location_name || null, record.location_lat || null, record.location_lng || null, record.notes || null]
                     );
                 }
             }

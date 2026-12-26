@@ -167,6 +167,7 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/vehicles', require('./routes/vehicles'));
 app.use('/api/energy', require('./routes/energy'));
 app.use('/api/maintenance', require('./routes/maintenance'));
+app.use('/api/car-care', require('./routes/carCare'));
 app.use('/api/parts', require('./routes/parts'));
 app.use('/api/insurance', require('./routes/insurance'));
 app.use('/api/analytics', require('./routes/analytics'));

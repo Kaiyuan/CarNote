@@ -279,7 +279,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSiteStore } from '../utils/siteStore'
-import { vehicleAPI, analyticsAPI, energyAPI, maintenanceAPI } from '../api'
+import { vehicleAPI, analyticsAPI, energyAPI, maintenanceAPI, carCareAPI } from '../api'
 import logger from '../utils/logger'
 import { formatDate as fmtDate } from '../utils/date'
 import Chart from 'primevue/chart'
@@ -444,9 +444,10 @@ const fetchRecentActivities = async (vehicleId, excludeLentRecords = false) => {
   try {
     const energyParams = { vehicle_id: vehicleId, page: 1, limit: 5 }
     if (excludeLentRecords) energyParams.is_lent = '0'
-    const [energyRes, maintRes] = await Promise.all([
+    const [energyRes, maintRes, careRes] = await Promise.all([
       energyAPI.getList(energyParams),
-      maintenanceAPI.getList({ vehicle_id: vehicleId, page: 1, limit: 5 })
+      maintenanceAPI.getList({ vehicle_id: vehicleId, page: 1, limit: 5 }),
+      carCareAPI.getList({ vehicle_id: vehicleId, limit: 5 })
     ])
 
     const activities = []
@@ -473,6 +474,21 @@ const fetchRecentActivities = async (vehicleId, excludeLentRecords = false) => {
           description: `${rec.type} - ${rec.description || '无描述'}`,
           cost: rec.cost,
           timestamp: new Date(rec.maintenance_date || rec.date).getTime()
+        })
+      })
+    }
+
+    if (careRes.success) {
+      const careRecords = Array.isArray(careRes.data)
+        ? careRes.data
+        : (careRes.data?.logs || careRes.data?.records || [])
+      careRecords.forEach(rec => {
+        activities.push({
+          type: 'carCare',
+          date: rec.care_date,
+          description: `${getCareTypeLabel(rec.service_type)}${rec.description ? ' - ' + rec.description : ''}`,
+          cost: rec.cost,
+          timestamp: new Date(rec.care_date).getTime()
         })
       })
     }
@@ -577,14 +593,15 @@ const monthlyTrendData = computed(() => {
 })
 
 const expenseColorList = computed(() => isDark.value
-  ? ['#f2f4f7', '#98a2b3', '#667085', '#3a4450']
-  : ['#101828', '#475467', '#98a2b3', '#d0d5dd'])
+  ? ['#f2f4f7', '#98a2b3', '#667085', '#3a4450', '#1f2937']
+  : ['#101828', '#475467', '#98a2b3', '#d0d5dd', '#e4e7ec'])
 
 const expenseList = computed(() => {
   const s = expenseData.value?.summary || {}
   const items = [
     { label: t('补能费用'), value: s.energy || 0 },
     { label: t('保养维修'), value: s.maintenance || 0 },
+    { label: t('汽车美容/洗车'), value: s.carCare || 0 },
     { label: t('配件费用'), value: s.parts || 0 },
     { label: t('保险费用'), value: s.insurance || 0 }
   ]
@@ -604,8 +621,16 @@ const expenseTotal = computed(() => {
 const formatNumber = (n) => n ? Number(n).toLocaleString() : 0
 const formatCurrency = (v) => v ? '¥' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '¥0.00'
 const formatDate = (date) => fmtDate(date, '未填写')
-const getActivityLabel = (type) => type === 'energy' ? t('能耗记录') : t('保养维修')
-const getActivitySeverity = (t) => t === 'energy' ? 'info' : 'warning'
+const getCareTypeLabel = (type) => ({
+  wash: '洗车', detailing: '精洗/美容', wax: '打蜡',
+  interior: '内饰清洁', coating: '镀晶/贴膜', other: '其他'
+}[type] || type || '汽车美容/洗车')
+const getActivityLabel = (type) => {
+  if (type === 'energy') return t('能耗记录')
+  if (type === 'carCare') return t('汽车美容/洗车')
+  return t('保养维修')
+}
+const getActivitySeverity = (type) => type === 'energy' ? 'info' : type === 'carCare' ? 'success' : 'warning'
 const getPowerTypeLabel = (type) => ({ fuel: '燃油', electric: '纯电', hybrid: '混动' }[type] || type)
 const getPowerSeverity = (type) => ({ fuel: 'warning', electric: 'info', hybrid: 'success' }[type] || 'secondary')
 

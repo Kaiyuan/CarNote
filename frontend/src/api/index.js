@@ -130,6 +130,20 @@ export const maintenanceAPI = {
     getReminders: (vehicleId) => api.get(`/maintenance/reminders/${vehicleId}`)
 }
 
+// 汽车美容/洗车记录 API
+export const carCareAPI = {
+    // 获取记录列表
+    getList: (params) => api.get('/car-care', { params }),
+    // 获取单条记录
+    getDetail: (id) => api.get(`/car-care/${id}`),
+    // 添加记录
+    create: (data) => api.post('/car-care', data),
+    // 更新记录
+    update: (id, data) => api.put(`/car-care/${id}`, data),
+    // 删除记录
+    delete: (id) => api.delete(`/car-care/${id}`)
+}
+
 // 配件 API
 export const partsAPI = {
     // 获取配件列表
@@ -167,7 +181,8 @@ export const exportAPI = {
     all: () => api.get('/export/all'),
     vehicles: () => api.get('/export/vehicles'),
     energy: () => api.get('/export/energy'),
-    maintenance: () => api.get('/export/maintenance')
+    maintenance: () => api.get('/export/maintenance'),
+    carCare: () => api.get('/export/car-care')
 }
 
 // 导入记录 API
@@ -194,6 +209,9 @@ export const adminAPI = {
     getAllMaintenance: (params) => api.get('/admin/maintenance', { params }),
     updateMaintenance: (id, data) => api.put(`/admin/maintenance/${id}`, data),
     deleteMaintenance: (id) => api.delete(`/admin/maintenance/${id}`),
+    getAllCarCare: (params) => api.get('/admin/car-care', { params }),
+    updateCarCare: (id, data) => api.put(`/admin/car-care/${id}`, data),
+    deleteCarCare: (id) => api.delete(`/admin/car-care/${id}`),
     getAllParts: (params) => api.get('/admin/parts', { params }),
     updatePart: (id, data) => api.put(`/admin/parts/${id}`, data),
     deletePart: (id) => api.delete(`/admin/parts/${id}`),

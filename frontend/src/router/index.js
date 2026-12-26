@@ -12,6 +12,7 @@ const Login = () => import('../views/Login.vue')
 const VehicleList = () => import('../views/VehicleList.vue')
 const EnergyLog = () => import('../views/EnergyLog.vue')
 const Maintenance = () => import('../views/Maintenance.vue')
+const CarCare = () => import('../views/CarCare.vue')
 const Parts = () => import('../views/Parts.vue')
 const Analytics = () => import('../views/Analytics.vue')
 const Settings = () => import('../views/Settings.vue')
@@ -75,6 +76,12 @@ const routes = [
         path: '/maintenance',
         name: 'Maintenance',
         component: Maintenance,
+        meta: { requiresAuth: true }
+    },
+    {
+        path: '/car-care',
+        name: 'CarCare',
+        component: CarCare,
         meta: { requiresAuth: true }
     },
     {

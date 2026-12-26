@@ -339,6 +339,50 @@ router.delete('/maintenance/:id', asyncHandler(async (req, res) => {
 }));
 
 /**
+ * 全局数据管理 - 汽车美容/洗车记录
+ * 支持筛选: user_id, vehicle_id
+ */
+router.get('/car-care', asyncHandler(async (req, res) => {
+    const { user_id, vehicle_id, q, start_date, end_date } = req.query;
+    const filters = buildAdminDataFilters({
+        userId: user_id,
+        vehicleId: vehicle_id,
+        keyword: q,
+        startDate: start_date,
+        endDate: end_date,
+        dateColumn: 'c.care_date',
+        searchColumns: ['v.plate_number', 'u.username', 'u.nickname', 'c.service_type', 'c.service_provider', 'c.description', 'c.location_name']
+    });
+    const sql = `
+        SELECT c.*, v.plate_number, u.username as owner_name
+        FROM car_care_records c
+        JOIN vehicles v ON c.vehicle_id = v.id
+        JOIN users u ON v.user_id = u.id
+        WHERE 1=1 ${filters.sql}
+        ORDER BY c.care_date DESC
+        LIMIT 1000`;
+    const records = await query(sql, filters.params);
+    res.json({ success: true, data: records });
+}));
+
+router.put('/car-care/:id', asyncHandler(async (req, res) => {
+    const { care_date, mileage, service_type, service_provider, cost, description, location_name, notes } = req.body;
+    const allowedTypes = ['wash', 'detailing', 'wax', 'interior', 'coating', 'other'];
+    await query(
+        `UPDATE car_care_records
+         SET care_date=?, mileage=?, service_type=?, service_provider=?, cost=?, description=?, location_name=?, notes=?, updated_at=CURRENT_TIMESTAMP
+         WHERE id=?`,
+        [care_date, mileage, allowedTypes.includes(service_type) ? service_type : 'other', service_provider || null, cost || null, description || null, location_name || null, notes || null, req.params.id]
+    );
+    res.json({ success: true, message: '汽车美容/洗车记录已更新' });
+}));
+
+router.delete('/car-care/:id', asyncHandler(async (req, res) => {
+    await query('DELETE FROM car_care_records WHERE id = ?', [req.params.id]);
+    res.json({ success: true, message: '汽车美容/洗车记录已删除' });
+}));
+
+/**
  * 全局数据管理 - 配件管理
  */
 router.get('/parts', asyncHandler(async (req, res) => {

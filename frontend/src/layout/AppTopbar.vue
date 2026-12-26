@@ -124,6 +124,7 @@ const pageTitles = {
     '/vehicles': '车辆管理',
     '/energy': '能耗记录',
     '/maintenance': '保养维修',
+    '/car-care': '汽车美容/洗车',
     '/parts': '配件管理',
     '/insurance': '车险管理',
     '/analytics': '数据分析',

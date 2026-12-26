@@ -344,6 +344,41 @@
                         </DataTable>
                     </TabPanel>
 
+                    <TabPanel :header="t('汽车美容/洗车') + ' (' + mgmtData.carCare.length + ')'">
+                        <DataTable :value="mgmtData.carCare" :loading="loading" stripedRows paginator :rows="20"
+                            :rowsPerPageOptions="[10, 20, 50, 100]" responsiveLayout="stack" breakpoint="960px"
+                            class="responsive-table" :emptyMessage="t('暂无数据')"
+                            :key="'mgmt-car-care-' + mgmtTableVersion"
+                            paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown CurrentPageReport"
+                            :currentPageReportTemplate="t('显示 {first} 至 {last} 条，共 {totalRecords} 条')">
+                            <Column field="owner_name" header="用户" sortable></Column>
+                            <Column field="plate_number" header="车辆" sortable></Column>
+                            <Column field="care_date" header="日期" sortable>
+                                <template #body="slotProps">{{ formatDate(slotProps.data.care_date) }}</template>
+                            </Column>
+                            <Column field="service_type" header="服务类型" sortable>
+                                <template #body="slotProps">
+                                    <Tag :value="getCarCareTypeLabel(slotProps.data.service_type)"
+                                        :severity="getCarCareTypeSeverity(slotProps.data.service_type)" />
+                                </template>
+                            </Column>
+                            <Column field="description" header="项目" sortable
+                                style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></Column>
+                            <Column field="service_provider" header="服务门店" sortable></Column>
+                            <Column field="cost" header="金额" sortable>
+                                <template #body="slotProps">{{ formatCurrency(slotProps.data.cost) }}</template>
+                            </Column>
+                            <Column header="操作" style="width: 100px">
+                                <template #body="slotProps">
+                                    <Button icon="pi pi-pencil" text rounded v-tooltip.top="t('编辑')"
+                                        @click="editMgmtItem('carCare', slotProps.data)" />
+                                    <Button icon="pi pi-trash" text rounded severity="danger"
+                                        v-tooltip.top="t('删除')" @click="deleteMgmtItem('carCare', slotProps.data.id)" />
+                                </template>
+                            </Column>
+                        </DataTable>
+                    </TabPanel>
+
                     <TabPanel :header="t('配件管理') + ' (' + mgmtData.parts.length + ')'">
                         <DataTable :value="mgmtData.parts" :loading="loading" stripedRows paginator :rows="20"
                             :rowsPerPageOptions="[10, 20, 50, 100]" responsiveLayout="stack" breakpoint="960px"
@@ -691,6 +726,37 @@
             </template>
         </Dialog>
 
+        <!-- 汽车美容/洗车记录编辑对话框 -->
+        <Dialog :visible="mgmtDialogs.carCare" @update:visible="mgmtDialogs.carCare = $event" header="编辑汽车美容/洗车记录"
+            :modal="true" :breakpoints="{ '960px': '85vw', '640px': '95vw' }" style="width: 450px">
+            <div class="field mb-3"><label>日期</label>
+                <Calendar v-model="mgmtForm.care_date" class="w-full" dateFormat="yy-mm-dd" showTime hourFormat="24" />
+            </div>
+            <div class="field mb-3"><label>里程 (km)</label>
+                <InputNumber v-model="mgmtForm.mileage" class="w-full" />
+            </div>
+            <div class="field mb-3"><label>服务类型</label>
+                <Dropdown v-model="mgmtForm.service_type" :options="carCareTypeOptions" optionLabel="label"
+                    optionValue="value" class="w-full" />
+            </div>
+            <div class="field mb-3"><label>服务门店</label>
+                <InputText v-model="mgmtForm.service_provider" class="w-full" />
+            </div>
+            <div class="field mb-3"><label>项目描述</label>
+                <InputText v-model="mgmtForm.description" class="w-full" />
+            </div>
+            <div class="field mb-3"><label>金额 (元)</label>
+                <InputNumber v-model="mgmtForm.cost" class="w-full" :minFractionDigits="2" />
+            </div>
+            <div class="field mb-3"><label>地点</label>
+                <InputText v-model="mgmtForm.location_name" class="w-full" />
+            </div>
+            <template #footer>
+                <Button label="取消" text @click="mgmtDialogs.carCare = false" />
+                <Button label="保存" @click="saveMgmtItem('carCare')" />
+            </template>
+        </Dialog>
+
         <!-- 配件编辑对话框 -->
         <Dialog :visible="mgmtDialogs.part" @update:visible="mgmtDialogs.part = $event" header="编辑配件信息" :modal="true"
             :breakpoints="{ '960px': '85vw', '640px': '95vw' }" style="width: 450px">
@@ -767,6 +833,7 @@ const mgmtData = ref({
     vehicles: [],
     energy: [],
     maintenance: [],
+    carCare: [],
     parts: []
 })
 const fuelTypeOptions = [
@@ -778,6 +845,14 @@ const fuelTypeOptions = [
     { label: '-10号柴油', value: '-10号柴油' },
     { label: '-20号柴油', value: '-20号柴油' },
     { label: '-35号柴油', value: '-35号柴油' }
+]
+const carCareTypeOptions = [
+    { label: '洗车', value: 'wash' },
+    { label: '精洗/美容', value: 'detailing' },
+    { label: '打蜡', value: 'wax' },
+    { label: '内饰清洁', value: 'interior' },
+    { label: '镀晶/贴膜', value: 'coating' },
+    { label: '其他', value: 'other' }
 ]
 const mgmtVehicles = ref([])
 // 站点品牌
@@ -870,7 +945,8 @@ const mgmtStats = computed(() => [
     { key: 'vehicles', label: '车辆列表', value: mgmtData.value.vehicles.length, icon: 'pi pi-car', tone: 'blue', tab: 0 },
     { key: 'energy', label: '能耗记录', value: mgmtData.value.energy.length, icon: 'pi pi-bolt', tone: 'green', tab: 1 },
     { key: 'maintenance', label: '保养维修', value: mgmtData.value.maintenance.length, icon: 'pi pi-wrench', tone: 'orange', tab: 2 },
-    { key: 'parts', label: '配件管理', value: mgmtData.value.parts.length, icon: 'pi pi-box', tone: 'purple', tab: 3 }
+    { key: 'carCare', label: '汽车美容/洗车', value: mgmtData.value.carCare.length, icon: 'pi pi-star', tone: 'red', tab: 3 },
+    { key: 'parts', label: '配件管理', value: mgmtData.value.parts.length, icon: 'pi pi-box', tone: 'purple', tab: 4 }
 ])
 const mgmtTotal = computed(() => mgmtStats.value.reduce((sum, stat) => sum + stat.value, 0))
 const hasMgmtFilters = computed(() => {
@@ -881,6 +957,7 @@ const mgmtDialogs = ref({
     vehicle: false,
     energy: false,
     maintenance: false,
+    carCare: false,
     part: false
 })
 const mgmtForm = ref({})
@@ -1005,15 +1082,17 @@ const loadMgmtRecords = async () => {
     loading.value = true
     try {
         const params = buildMgmtParams()
-        const [vRes, eRes, mRes, pRes] = await Promise.all([
+        const [vRes, eRes, mRes, cRes, pRes] = await Promise.all([
             adminAPI.getAllVehicles(params),
             adminAPI.getAllEnergy(params),
             adminAPI.getAllMaintenance(params),
+            adminAPI.getAllCarCare(params),
             adminAPI.getAllParts(params)
         ])
         if (vRes.success) mgmtData.value.vehicles = vRes.data
         if (eRes.success) mgmtData.value.energy = eRes.data
         if (mRes.success) mgmtData.value.maintenance = mRes.data
+        if (cRes.success) mgmtData.value.carCare = cRes.data
         if (pRes.success) mgmtData.value.parts = pRes.data
         mgmtTableVersion.value++
     } catch (e) {
@@ -1053,6 +1132,7 @@ const editMgmtItem = (type, item) => {
     mgmtForm.value = { ...item }
     if (mgmtForm.value.log_date) mgmtForm.value.log_date = parseLocalDate(mgmtForm.value.log_date)
     if (mgmtForm.value.maintenance_date) mgmtForm.value.maintenance_date = parseLocalDate(mgmtForm.value.maintenance_date)
+    if (mgmtForm.value.care_date) mgmtForm.value.care_date = parseLocalDate(mgmtForm.value.care_date)
     if (mgmtForm.value.buy_date) mgmtForm.value.buy_date = parseLocalDate(mgmtForm.value.buy_date)
     if (type === 'energy') {
         mgmtForm.value.is_full = mgmtForm.value.is_full === 1 || mgmtForm.value.is_full === true
@@ -1069,6 +1149,7 @@ const saveMgmtItem = async (type) => {
         if (type === 'vehicle') res = await adminAPI.updateVehicle(id, mgmtForm.value)
         else if (type === 'energy') res = await adminAPI.updateEnergy(id, mgmtForm.value)
         else if (type === 'maintenance') res = await adminAPI.updateMaintenance(id, mgmtForm.value)
+        else if (type === 'carCare') res = await adminAPI.updateCarCare(id, mgmtForm.value)
         else if (type === 'part') res = await adminAPI.updatePart(id, mgmtForm.value)
 
         if (res.success) {
@@ -1088,6 +1169,7 @@ const deleteMgmtItem = async (type, id) => {
         if (type === 'vehicle') res = await adminAPI.deleteVehicle(id)
         else if (type === 'energy') res = await adminAPI.deleteEnergy(id)
         else if (type === 'maintenance') res = await adminAPI.deleteMaintenance(id)
+        else if (type === 'carCare') res = await adminAPI.deleteCarCare(id)
         else if (type === 'part') res = await adminAPI.deletePart(id)
 
         if (res.success) {
@@ -1267,6 +1349,14 @@ const formatCurrency = (value) => value === null || value === undefined || value
 const getPowerTypeLabel = (type) => ({ fuel: t('燃油'), electric: t('纯电'), hybrid: t('混动') }[type] || type)
 const getPowerTypeSeverity = (type) => ({ fuel: 'warning', electric: 'info', hybrid: 'success' }[type] || 'secondary')
 const getEnergyTypeLabel = (type) => type === 'electric' ? t('纯电') : type === 'fuel' ? t('燃油') : type
+const getCarCareTypeLabel = (type) => ({
+    wash: t('洗车'), detailing: t('精洗/美容'), wax: t('打蜡'),
+    interior: t('内饰清洁'), coating: t('镀晶/贴膜'), other: t('其他')
+}[type] || type)
+const getCarCareTypeSeverity = (type) => ({
+    wash: 'info', detailing: 'success', wax: 'warning',
+    interior: 'info', coating: 'success', other: 'secondary'
+}[type] || 'info')
 const getPartStatusLabel = (status) => ({ normal: t('正常'), warning: t('即将需要更换'), critical: t('需要更换') }[status] || status)
 const getPartStatusSeverity = (status) => ({ normal: 'success', warning: 'warning', critical: 'danger' }[status] || 'secondary')
 
@@ -1346,6 +1436,11 @@ label {
 .tone-purple .admin-data-stat-icon {
     background: rgba(139, 92, 246, 0.14);
     color: #7c3aed;
+}
+
+.tone-red .admin-data-stat-icon {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
 }
 
 .admin-data-stat-body {

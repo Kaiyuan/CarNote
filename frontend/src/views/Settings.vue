@@ -179,6 +179,8 @@
                                     @click="exportEnergy" />
                                 <Button label="导出保养" icon="pi pi-wrench" size="small" severity="secondary" text
                                     @click="exportMaintenance" />
+                                <Button label="导出美容洗车" icon="pi pi-star" size="small" severity="secondary" text
+                                    @click="exportCarCare" />
                             </div>
                         </div>
 
@@ -249,6 +251,10 @@
                         <li class="flex justify-content-between mb-2 pb-2 border-bottom-1 surface-border">
                             <span>保养记录</span>
                             <Tag value="warning">{{ importSummary.maintenanceRecords }} 条</Tag>
+                        </li>
+                        <li class="flex justify-content-between mb-2 pb-2 border-bottom-1 surface-border">
+                            <span>汽车美容/洗车</span>
+                            <Tag value="success">{{ importSummary.carCareRecords || 0 }} 条</Tag>
                         </li>
                         <li class="flex justify-content-between mb-2 pb-2 border-bottom-1 surface-border">
                             <span>配件信息</span>
@@ -349,6 +355,7 @@ const exportCategoryOptions = [
     { label: '车辆', value: 'vehicles' },
     { label: '能耗记录', value: 'energyLogs' },
     { label: '保养维修', value: 'maintenanceRecords' },
+    { label: '汽车美容/洗车', value: 'carCareRecords' },
     { label: '配件', value: 'parts' },
     { label: '配件更换', value: 'partReplacements' },
     { label: '保险', value: 'insurances' },
@@ -615,6 +622,21 @@ const exportMaintenance = async () => {
             }
             const csv = convertToCSV(res.data, columns)
             downloadFile(csv, `保养记录_${new Date().toLocaleDateString()}.csv`)
+        }
+    } catch (e) { toast.add({ severity: 'error', summary: '导出失败' }) }
+}
+
+const exportCarCare = async () => {
+    try {
+        const res = await exportAPI.carCare()
+        if (res.success) {
+            const columns = {
+                care_date: '日期', plate_number: '车牌', mileage: '里程',
+                service_type: '服务类型', service_provider: '服务门店', description: '项目描述',
+                cost: '金额', location_name: '地点', notes: '备注'
+            }
+            const csv = convertToCSV(res.data, columns)
+            downloadFile(csv, `汽车美容洗车_${new Date().toLocaleDateString()}.csv`)
         }
     } catch (e) { toast.add({ severity: 'error', summary: '导出失败' }) }
 }

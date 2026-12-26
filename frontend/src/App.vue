@@ -133,6 +133,7 @@ const menuItems = computed(() => {
     { label: '车辆管理', icon: 'pi pi-car', path: '/vehicles' },
     { label: '能耗记录', icon: 'pi pi-bolt', path: '/energy' },
     { label: '保养维修', icon: 'pi pi-wrench', path: '/maintenance' },
+    { label: '汽车美容/洗车', icon: 'pi pi-star', path: '/car-care' },
     { label: '配件管理', icon: 'pi pi-box', path: '/parts' },
     { label: '车险管理', icon: 'pi pi-file-edit', path: '/insurance' },
     { label: '消息中心', icon: 'pi pi-megaphone', path: '/messages' },

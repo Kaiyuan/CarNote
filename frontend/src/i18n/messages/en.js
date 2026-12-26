@@ -519,7 +519,29 @@ export default {
     "安装日期": "Installed on",
     "显示 {first} 至 {last} 条，共 {totalRecords} 条": "Showing {first}-{last} of {totalRecords}",
 
-    // Fuel grade
+    // Fuel grade & car care
+    "汽车美容/洗车": "Car Care",
+    "汽车美容/洗车记录": "Car care records",
+    "记录洗车、精洗美容、打蜡、内饰清洁与镀晶贴膜，掌握车辆养护花费。": "Log car washes, detailing, waxing, interior cleaning and coatings to track care spending.",
+    "记录美容/洗车": "Add car care",
+    "记录次数": "Records",
+    "累计花费": "Total spent",
+    "本月次数": "This month",
+    "本月花费": "Monthly spend",
+    "筛选服务类型": "Filter by service type",
+    "服务类型": "Service type",
+    "服务门店": "Service shop",
+    "项目描述": "Description",
+    "添加汽车美容/洗车记录": "Add car care record",
+    "编辑汽车美容/洗车记录": "Edit car care record",
+    "汽车美容/洗车记录添加成功": "Car care record added",
+    "汽车美容/洗车记录更新成功": "Car care record updated",
+    "汽车美容/洗车记录已删除": "Car care record deleted",
+    "洗车": "Car wash",
+    "精洗/美容": "Detailing",
+    "打蜡": "Waxing",
+    "内饰清洁": "Interior cleaning",
+    "镀晶/贴膜": "Coating / film",
     "油品": "Fuel grade",
     "油品种类": "Fuel grade",
     "选择油品": "Select fuel grade",
@@ -533,5 +555,8 @@ export default {
     "-10号柴油": "-10 diesel",
     "-20号柴油": "-20 diesel",
     "-35号柴油": "-35 diesel",
-    "能源类型": "Energy type"
+    "导出美容洗车": "Export car care",
+    "能源类型": "Energy type",
+    "暂无汽车美容/洗车记录": "No car care records yet",
+    "服务门店 / 洗车店": "Service shop / car wash"
 }

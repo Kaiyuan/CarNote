@@ -199,6 +199,29 @@ CREATE TABLE IF NOT EXISTS maintenance_records (
 
 );
 
+-- 汽车美容/洗车记录表
+CREATE TABLE IF NOT EXISTS car_care_records (
+
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    vehicle_id INTEGER NOT NULL,
+
+    care_date TIMESTAMP NOT NULL, -- 服务日期时间
+    mileage INTEGER NOT NULL, -- 当前里程
+    service_type VARCHAR(50) NOT NULL, -- 服务类型: wash(洗车), detailing(精洗/美容), wax(打蜡), interior(内饰清洁), coating(镀晶/贴膜), other(其他)
+    service_provider VARCHAR(100), -- 服务门店
+    cost DECIMAL(10, 2), -- 花费金额
+    description TEXT, -- 服务项目描述
+    location_name VARCHAR(255), -- 服务位置名称
+    location_lat DECIMAL(10, 7), -- 纬度
+    location_lng DECIMAL(10, 7), -- 经度
+    notes TEXT, -- 备注
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
+
+);
+
 -- 配件表
 CREATE TABLE IF NOT EXISTS parts (
 
@@ -399,6 +422,10 @@ CREATE INDEX IF NOT EXISTS idx_energy_logs_vehicle_id ON energy_logs(vehicle_id)
 CREATE INDEX IF NOT EXISTS idx_energy_logs_date ON energy_logs(log_date);
 
 CREATE INDEX IF NOT EXISTS idx_maintenance_vehicle_id ON maintenance_records(vehicle_id);
+
+CREATE INDEX IF NOT EXISTS idx_car_care_vehicle_id ON car_care_records(vehicle_id);
+
+CREATE INDEX IF NOT EXISTS idx_car_care_date ON car_care_records(care_date);
 
 CREATE INDEX IF NOT EXISTS idx_parts_vehicle_id ON parts(vehicle_id);
 

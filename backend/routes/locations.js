@@ -32,10 +32,14 @@ router.get('/nearby', authenticateUser, asyncHandler(async (req, res) => {
         SELECT DISTINCT location_name as name, location_lat as latitude, location_lng as longitude, 'maintenance' as type, 'maintenance_records' as source
         FROM maintenance_records
         WHERE location_lat BETWEEN ? AND ? AND location_lng BETWEEN ? AND ? AND location_name IS NOT NULL
+        UNION
+        SELECT DISTINCT location_name as name, location_lat as latitude, location_lng as longitude, 'car_care' as type, 'car_care_records' as source
+        FROM car_care_records
+        WHERE location_lat BETWEEN ? AND ? AND location_lng BETWEEN ? AND ? AND location_name IS NOT NULL
     `;
 
     const bounds = [latitude - r, latitude + r, longitude - r, longitude + r];
-    const params = [...bounds, ...bounds, ...bounds];
+    const params = [...bounds, ...bounds, ...bounds, ...bounds];
 
     const results = await query(sql, params);
 

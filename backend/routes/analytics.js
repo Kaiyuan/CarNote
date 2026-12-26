@@ -232,6 +232,22 @@ router.get('/expenses/:vehicleId', authenticateUser, asyncHandler(async (req, re
     }
     const insuranceCostResult = await get(insuranceSql, insuranceParams);
 
+    // 汽车美容/洗车费用
+    let carCareSql = `SELECT COALESCE(SUM(cost), 0) as total_cost, service_type
+        FROM car_care_records
+        WHERE vehicle_id = ?`;
+    const carCareParams = [vehicleId];
+    if (start_date) {
+        carCareSql += ' AND care_date >= ?';
+        carCareParams.push(start_date);
+    }
+    if (end_date) {
+        carCareSql += ' AND care_date <= ?';
+        carCareParams.push(end_date);
+    }
+    carCareSql += ' GROUP BY service_type';
+    const carCareCosts = await query(carCareSql, carCareParams);
+
     // 汇总
     const totalEnergyCost = energyCosts.reduce((sum, item) => sum + (parseFloat(item.total_cost) || 0), 0);
     const totalMaintenanceCost = maintenanceCosts.reduce((sum, item) => sum + (parseFloat(item.total_cost) || 0), 0);
@@ -239,6 +255,7 @@ router.get('/expenses/:vehicleId', authenticateUser, asyncHandler(async (req, re
     const totalPartsPurchaseCost = parseFloat(partsPurchaseResult?.total_cost) || 0;
     const totalPartsCost = totalPartsReplacementCost + totalPartsPurchaseCost;
     const totalInsuranceCost = parseFloat(insuranceCostResult?.total_cost) || 0;
+    const totalCarCareCost = carCareCosts.reduce((sum, item) => sum + (parseFloat(item.total_cost) || 0), 0);
 
     res.json({
         success: true,
@@ -248,7 +265,8 @@ router.get('/expenses/:vehicleId', authenticateUser, asyncHandler(async (req, re
                 maintenance: totalMaintenanceCost,
                 parts: totalPartsCost,
                 insurance: totalInsuranceCost,
-                total: totalEnergyCost + totalMaintenanceCost + totalPartsCost + totalInsuranceCost
+                carCare: totalCarCareCost,
+                total: totalEnergyCost + totalMaintenanceCost + totalPartsCost + totalInsuranceCost + totalCarCareCost
             },
             breakdown: {
                 energy: energyCosts,
@@ -256,7 +274,8 @@ router.get('/expenses/:vehicleId', authenticateUser, asyncHandler(async (req, re
                 parts: totalPartsCost,
                 partsPurchase: totalPartsPurchaseCost,
                 partsReplacement: totalPartsReplacementCost,
-                insurance: totalInsuranceCost
+                insurance: totalInsuranceCost,
+                carCare: carCareCosts
             }
         }
     });
@@ -332,6 +351,7 @@ router.get('/overview/:vehicleId', authenticateUser, asyncHandler(async (req, re
     const partDateFilter = start_date ? ` AND replacement_date >= '${start_date}'` : '';
     const partInstalledFilter = start_date ? ` AND installed_date >= '${start_date}'` : '';
     const insuranceDateFilter = start_date ? ` AND start_date >= '${start_date}'` : '';
+    const carCareDateFilter = start_date ? ` AND care_date >= '${start_date}'` : '';
     const lentFilter = (exclude_lent === 'true' || exclude_lent === '1') ? ' AND (is_lent = FALSE OR is_lent IS NULL)' : '';
 
     // 能耗统计
@@ -420,10 +440,19 @@ router.get('/overview/:vehicleId', authenticateUser, asyncHandler(async (req, re
         [vehicleId]
     );
 
+    // 汽车美容/洗车统计
+    const carCareStats = await get(
+        `SELECT COUNT(*) as total_records, COALESCE(SUM(cost), 0) as total_cost, MAX(care_date) as last_care_date
+         FROM car_care_records
+         WHERE vehicle_id = ?${carCareDateFilter}`,
+        [vehicleId]
+    );
+
     const insuranceCost = insuranceStats?.total_cost || 0;
     const partReplacementCost = parseFloat(partReplacementStats?.total_cost) || 0;
     const partPurchaseCost = parseFloat(partPurchaseStats?.total_cost) || 0;
-    const totalCost = (energyStats?.total_cost || 0) + (maintenanceStats?.total_cost || 0) + partReplacementCost + partPurchaseCost + insuranceCost;
+    const carCareCost = parseFloat(carCareStats?.total_cost) || 0;
+    const totalCost = (energyStats?.total_cost || 0) + (maintenanceStats?.total_cost || 0) + partReplacementCost + partPurchaseCost + insuranceCost + carCareCost;
 
     res.json({
         success: true,
@@ -446,6 +475,11 @@ router.get('/overview/:vehicleId', authenticateUser, asyncHandler(async (req, re
             insurance: {
                 total_records: insuranceStats?.total_records || 0,
                 total_cost: insuranceCost
+            },
+            carCare: {
+                total_records: carCareStats?.total_records || 0,
+                total_cost: carCareCost,
+                last_care_date: carCareStats?.last_care_date || null
             }
         }
     });

@@ -69,7 +69,7 @@ function parseCSVLine(line) {
 export const validateBackupFormat = (data) => {
     if (!data || typeof data !== 'object') return false;
     const dataKeys = [
-        'vehicles', 'energyLogs', 'maintenanceRecords', 'parts', 'partReplacements',
+        'vehicles', 'energyLogs', 'maintenanceRecords', 'carCareRecords', 'parts', 'partReplacements',
         'insurances', 'insuranceClaims'
     ];
     return dataKeys.some(key => Array.isArray(data[key]));

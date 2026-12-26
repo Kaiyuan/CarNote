@@ -16,6 +16,7 @@ router.get('/all', authenticateUser, asyncHandler(async (req, res) => {
 
     let energyLogs = [];
     let maintenanceRecords = [];
+    let carCareRecords = [];
     let parts = [];
     let partReplacements = [];
 
@@ -23,6 +24,7 @@ router.get('/all', authenticateUser, asyncHandler(async (req, res) => {
         const placeholders = vehicleIds.map(() => '?').join(',');
         energyLogs = await query(`SELECT * FROM energy_logs WHERE vehicle_id IN (${placeholders})`, vehicleIds);
         maintenanceRecords = await query(`SELECT * FROM maintenance_records WHERE vehicle_id IN (${placeholders})`, vehicleIds);
+        carCareRecords = await query(`SELECT * FROM car_care_records WHERE vehicle_id IN (${placeholders})`, vehicleIds);
         parts = await query(`SELECT * FROM parts WHERE vehicle_id IN (${placeholders})`, vehicleIds);
         partReplacements = await query(`SELECT * FROM part_replacements WHERE vehicle_id IN (${placeholders})`, vehicleIds);
     }
@@ -36,6 +38,7 @@ router.get('/all', authenticateUser, asyncHandler(async (req, res) => {
             vehicles,
             energyLogs,
             maintenanceRecords,
+            carCareRecords,
             parts,
             partReplacements,
             insurances,
@@ -77,6 +80,20 @@ router.get('/maintenance', authenticateUser, asyncHandler(async (req, res) => {
         SELECT m.*, v.plate_number 
         FROM maintenance_records m 
         JOIN vehicles v ON m.vehicle_id = v.id 
+        WHERE v.user_id = ?
+    `, [req.userId]);
+    res.json({ success: true, data });
+}));
+
+/**
+ * 导出汽车美容/洗车数据
+ * GET /api/export/car-care
+ */
+router.get('/car-care', authenticateUser, asyncHandler(async (req, res) => {
+    const data = await query(`
+        SELECT c.*, v.plate_number
+        FROM car_care_records c
+        JOIN vehicles v ON c.vehicle_id = v.id
         WHERE v.user_id = ?
     `, [req.userId]);
     res.json({ success: true, data });

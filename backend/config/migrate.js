@@ -886,6 +886,26 @@ const allExpectedTables = [
         )`
     },
     {
+        name: 'car_care_records',
+        sql: `CREATE TABLE IF NOT EXISTS car_care_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            vehicle_id INTEGER NOT NULL,
+            care_date TIMESTAMP NOT NULL,
+            mileage INTEGER NOT NULL,
+            service_type VARCHAR(50) NOT NULL,
+            service_provider VARCHAR(100),
+            cost DECIMAL(10, 2),
+            description TEXT,
+            location_name VARCHAR(255),
+            location_lat DECIMAL(10, 7),
+            location_lng DECIMAL(10, 7),
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
+        )`
+    },
+    {
         name: 'parts',
         sql: `CREATE TABLE IF NOT EXISTS parts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1189,6 +1209,8 @@ async function checkAndEnsureAllTablesExist() {
             "CREATE INDEX IF NOT EXISTS idx_energy_logs_vehicle_id ON energy_logs(vehicle_id)",
             "CREATE INDEX IF NOT EXISTS idx_energy_logs_date ON energy_logs(log_date)",
             "CREATE INDEX IF NOT EXISTS idx_maintenance_vehicle_id ON maintenance_records(vehicle_id)",
+            "CREATE INDEX IF NOT EXISTS idx_car_care_vehicle_id ON car_care_records(vehicle_id)",
+            "CREATE INDEX IF NOT EXISTS idx_car_care_date ON car_care_records(care_date)",
             "CREATE INDEX IF NOT EXISTS idx_parts_vehicle_id ON parts(vehicle_id)",
             "CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id)",
             "CREATE INDEX IF NOT EXISTS idx_api_keys_key_value ON api_keys(key_value)",
