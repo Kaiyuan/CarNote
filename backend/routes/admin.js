@@ -256,7 +256,7 @@ router.get('/energy', asyncHandler(async (req, res) => {
         startDate: start_date,
         endDate: end_date,
         dateColumn: 'e.log_date',
-        searchColumns: ['v.plate_number', 'u.username', 'u.nickname', 'e.location_name', 'e.notes', 'e.lent_to']
+        searchColumns: ['v.plate_number', 'u.username', 'u.nickname', 'e.location_name', 'e.notes', 'e.lent_to', 'e.fuel_type']
     });
     let sql = `
         SELECT e.*, v.plate_number, u.username as owner_name 
@@ -275,11 +275,12 @@ router.get('/energy', asyncHandler(async (req, res) => {
 }));
 
 router.put('/energy/:id', asyncHandler(async (req, res) => {
-    const { log_date, mileage, amount, cost, energy_type, location_name, unit_price, is_full, is_reset_step, is_lent, lent_to, notes } = req.body;
+    const { log_date, mileage, amount, cost, energy_type, fuel_type, location_name, unit_price, is_full, is_reset_step, is_lent, lent_to, notes } = req.body;
     const current = await get('SELECT vehicle_id FROM energy_logs WHERE id = ?', [req.params.id]);
+    const normalizedFuelType = energy_type === 'fuel' && fuel_type ? String(fuel_type).trim().slice(0, 50) : null;
     await query(
-        `UPDATE energy_logs SET log_date=?, mileage=?, amount=?, cost=?, energy_type=?, location_name=?, unit_price=?, is_full=?, is_reset_step=?, is_lent=?, lent_to=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-        [log_date, mileage, amount, cost, energy_type, location_name, unit_price, is_full ? 1 : 0, is_reset_step ? 1 : 0, is_lent ? 1 : 0, lent_to || null, notes, req.params.id]
+        `UPDATE energy_logs SET log_date=?, mileage=?, amount=?, cost=?, energy_type=?, fuel_type=?, location_name=?, unit_price=?, is_full=?, is_reset_step=?, is_lent=?, lent_to=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+        [log_date, mileage, amount, cost, energy_type, normalizedFuelType, location_name, unit_price, is_full ? 1 : 0, is_reset_step ? 1 : 0, is_lent ? 1 : 0, lent_to || null, notes, req.params.id]
     );
     if (current?.vehicle_id) {
         await recalculateVehicleLogs(current.vehicle_id);

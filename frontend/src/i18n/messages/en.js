@@ -517,5 +517,21 @@ export default {
     "需要更换": "Needs replacement",
     "所属用户": "Owner",
     "安装日期": "Installed on",
-    "显示 {first} 至 {last} 条，共 {totalRecords} 条": "Showing {first}-{last} of {totalRecords}"
+    "显示 {first} 至 {last} 条，共 {totalRecords} 条": "Showing {first}-{last} of {totalRecords}",
+
+    // Fuel grade
+    "油品": "Fuel grade",
+    "油品种类": "Fuel grade",
+    "选择油品": "Select fuel grade",
+    "选择汽油/柴油标号": "Select gasoline / diesel grade",
+    "选择加油的油品标号，方便后续按油品统计油耗与费用。": "Choose the fuel grade to track consumption and cost by grade.",
+    "92号汽油": "92 RON gasoline",
+    "95号汽油": "95 RON gasoline",
+    "98号汽油": "98 RON gasoline",
+    "89号汽油": "89 RON gasoline",
+    "0号柴油": "0 diesel",
+    "-10号柴油": "-10 diesel",
+    "-20号柴油": "-20 diesel",
+    "-35号柴油": "-35 diesel",
+    "能源类型": "Energy type"
 }

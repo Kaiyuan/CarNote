@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS energy_logs (
 
     mileage INTEGER NOT NULL, -- 当前里程
     energy_type VARCHAR(20) NOT NULL, -- 能耗类型: fuel(油) 或 electric(电)
+    fuel_type VARCHAR(50), -- 油品种类, 如 92号汽油/95号汽油/0号柴油/-10号柴油 (仅燃油车)
     amount DECIMAL(10, 2) NOT NULL, -- 加油量/充电量 (L 或 kWh)
     cost DECIMAL(10, 2), -- 花费金额
 

@@ -211,6 +211,19 @@ async function ensureSqlitePartColumns() {
 }
 
 /**
+ * 为旧版 SQLite 能耗表增量添加油品种类列。
+ */
+async function ensureSqliteEnergyColumns() {
+    const columns = await query('PRAGMA table_info(energy_logs)');
+    if (!columns.length) return;
+
+    if (!columns.some(column => column.name === 'fuel_type')) {
+        await query('ALTER TABLE energy_logs ADD COLUMN fuel_type VARCHAR(50)');
+        console.log('[数据库迁移] energy_logs 表已添加列: fuel_type');
+    }
+}
+
+/**
  * 将旧版明文 API Key 就地替换为 SHA-256 哈希并记录展示前缀。
  * key_prefix 为空的记录视为尚未迁移；更新时再次检查，避免并发启动重复哈希。
  */
@@ -256,6 +269,7 @@ async function migrateSQLite() {
         await ensureSqliteUserColumns();
         await ensureSqliteApiKeyColumns();
         await ensureSqlitePartColumns();
+        await ensureSqliteEnergyColumns();
 
         // 1. 定义期望的架构模板
         const tablesTemplates = [
@@ -306,6 +320,7 @@ async function migrateSQLite() {
                 log_date TIMESTAMP NOT NULL,
                 mileage INTEGER NOT NULL,
                 energy_type VARCHAR(20) NOT NULL,
+                fuel_type VARCHAR(50),
                 amount DECIMAL(10, 2) NOT NULL,
                 cost DECIMAL(10, 2),
                 unit_price DECIMAL(10, 2),
@@ -674,6 +689,12 @@ async function migratePostgreSQL() {
         await query("ALTER TABLE energy_logs ADD COLUMN lent_to VARCHAR(50)");
     }
 
+    // energy_logs fuel type column
+    const energyFuelTypeExists = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'energy_logs' AND column_name = 'fuel_type'");
+    if (energyFuelTypeExists.length === 0) {
+        await query("ALTER TABLE energy_logs ADD COLUMN fuel_type VARCHAR(50)");
+    }
+
     // api_keys vehicle_id / key_prefix columns
     const apiKeyVehicleExists = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'api_keys' AND column_name = 'vehicle_id'");
     if (apiKeyVehicleExists.length === 0) {
@@ -820,6 +841,7 @@ const allExpectedTables = [
             log_date TIMESTAMP NOT NULL,
             mileage INTEGER NOT NULL,
             energy_type VARCHAR(20) NOT NULL,
+            fuel_type VARCHAR(50),
             amount DECIMAL(10, 2) NOT NULL,
             cost DECIMAL(10, 2),
             unit_price DECIMAL(10, 2),

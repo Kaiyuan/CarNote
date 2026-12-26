@@ -50,10 +50,17 @@
           {{ formatNumber(slotProps.data.mileage) }}
         </template>
       </Column>
-      <Column field="type" header="类型">
+      <Column field="energy_type" header="类型">
         <template #body="slotProps">
           <Tag :value="getTypeLabel(slotProps.data.energy_type)"
             :severity="getTypeSeverity(slotProps.data.energy_type)" />
+        </template>
+      </Column>
+      <Column field="fuel_type" header="油品">
+        <template #body="slotProps">
+          <Tag v-if="slotProps.data.energy_type === 'fuel' && slotProps.data.fuel_type"
+            :value="slotProps.data.fuel_type" severity="info" class="text-xs" />
+          <span v-else class="text-400">--</span>
         </template>
       </Column>
       <Column field="amount" header="数量">
@@ -120,6 +127,8 @@
                 <div class="flex align-items-center gap-2">
                   <Tag :value="getTypeLabel(item.energy_type)" :severity="getTypeSeverity(item.energy_type)"
                     class="text-base px-2" />
+                  <Tag v-if="item.energy_type === 'fuel' && item.fuel_type" :value="item.fuel_type" severity="info"
+                    class="text-sm" />
                   <span class="text-3xl font-bold">{{ item.amount }}{{ getUnit(item.energy_type) }}</span>
                 </div>
                 <div class="text-3xl font-bold">
@@ -161,7 +170,14 @@
       <div class="field">
         <label>能源类型 *</label>
         <Dropdown v-model="logForm.energy_type" :options="energyTypes" optionLabel="label" optionValue="value"
-          class="w-full" />
+          class="w-full" @change="onEnergyTypeChange" />
+      </div>
+
+      <div class="field" v-if="logForm.energy_type === 'fuel'">
+        <label>油品种类 *</label>
+        <Dropdown v-model="logForm.fuel_type" :options="fuelTypeOptions" optionLabel="label" optionValue="value"
+          placeholder="选择汽油/柴油标号" class="w-full" />
+        <small class="text-600 block mt-1">选择加油的油品标号，方便后续按油品统计油耗与费用。</small>
       </div>
 
       <div class="flex flex-column md:flex-row gap-3 mb-3">
@@ -294,6 +310,7 @@ const defaultForm = {
   log_date: new Date(),
   mileage: null,
   energy_type: 'fuel', // 默认燃油
+  fuel_type: '92号汽油', // 燃油车默认油品
   amount: null,
   cost: null,
   is_full: true,
@@ -312,6 +329,23 @@ const energyTypes = [
   { label: '汽油', value: 'fuel' },
   { label: '电能', value: 'electric' }
 ]
+
+const fuelTypeOptions = [
+  { label: '92号汽油', value: '92号汽油' },
+  { label: '95号汽油', value: '95号汽油' },
+  { label: '98号汽油', value: '98号汽油' },
+  { label: '89号汽油', value: '89号汽油' },
+  { label: '0号柴油', value: '0号柴油' },
+  { label: '-10号柴油', value: '-10号柴油' },
+  { label: '-20号柴油', value: '-20号柴油' },
+  { label: '-35号柴油', value: '-35号柴油' }
+]
+
+const onEnergyTypeChange = () => {
+  if (logForm.value.energy_type === 'fuel' && !logForm.value.fuel_type) {
+    logForm.value.fuel_type = '92号汽油'
+  }
+}
 
 // 获取车辆列表
 const loadVehicles = async () => {
@@ -398,8 +432,10 @@ const onVehicleSelect = () => {
 
     if (vehicle.power_type === 'electric') {
       logForm.value.energy_type = 'electric'
+      logForm.value.fuel_type = null
     } else {
       logForm.value.energy_type = 'fuel'
+      if (!logForm.value.fuel_type) logForm.value.fuel_type = '92号汽油'
     }
     // 可以预填该车上次里程（如果后端支持查询）
   }
@@ -436,6 +472,7 @@ const editLog = (log) => {
   logForm.value = {
     ...log,
     log_date: parseDate(log.log_date),
+    fuel_type: log.fuel_type || (log.energy_type === 'fuel' ? '92号汽油' : null),
     is_full: log.is_full === 1 || log.is_full === true,
     is_reset_step: log.is_reset_step === 1 || log.is_reset_step === true,
     is_lent: log.is_lent === 1 || log.is_lent === true,
@@ -450,11 +487,16 @@ const saveLog = async () => {
     toast.add({ severity: 'warn', summary: '提示', detail: '请填写所有必填项', life: 3000 })
     return
   }
+  if (logForm.value.energy_type === 'fuel' && !logForm.value.fuel_type) {
+    toast.add({ severity: 'warn', summary: '提示', detail: '请选择油品种类', life: 3000 })
+    return
+  }
 
   saving.value = true
   try {
     const data = {
       ...logForm.value,
+      fuel_type: logForm.value.energy_type === 'fuel' ? logForm.value.fuel_type : null,
       log_date: toUtcIsoString(logForm.value.log_date),
       is_full: logForm.value.is_full ? 1 : 0,
       is_reset_step: logForm.value.is_reset_step ? 1 : 0,
@@ -564,12 +606,13 @@ const exportData = () => {
     return
   }
 
-  const headers = ['日期', '车牌号', '里程(km)', '能源类型', '数量', '费用(元)', '单价', '百公里能耗', '位置', '备注']
+  const headers = ['日期', '车牌号', '里程(km)', '能源类型', '油品种类', '数量', '费用(元)', '单价', '百公里能耗', '位置', '备注']
   const rows = logs.value.map(log => [
     formatDate(log.log_date),
     log.vehicle_plate || log.plate_number,
     log.mileage,
     log.energy_type === 'fuel' ? '燃油' : '电能',
+    log.energy_type === 'fuel' ? (log.fuel_type || '') : '',
     log.amount,
     log.cost || '',
     log.unit_price || '',
@@ -612,27 +655,44 @@ const importData = async (event) => {
         return
       }
 
+      const headerCells = lines[0].split(',').map(cell => cell.replace(/^"|"$/g, '').trim())
+      const hasFuelColumn = headerCells.includes('油品种类')
+      const dateIdx = headerCells.indexOf('日期') >= 0 ? headerCells.indexOf('日期') : 0
+      const plateIdx = headerCells.indexOf('车牌号') >= 0 ? headerCells.indexOf('车牌号') : 1
+      const mileageIdx = headerCells.findIndex(h => h.startsWith('里程')) >= 0 ? headerCells.findIndex(h => h.startsWith('里程')) : 2
+      const typeIdx = headerCells.indexOf('能源类型') >= 0 ? headerCells.indexOf('能源类型') : 3
+      const fuelIdx = hasFuelColumn ? headerCells.indexOf('油品种类') : -1
+      const amountIdx = hasFuelColumn ? headerCells.indexOf('数量') : 4
+      const costIdx = hasFuelColumn ? headerCells.indexOf('费用(元)') : 5
+      const unitIdx = hasFuelColumn ? headerCells.indexOf('单价') : 6
+      const locationIdx = hasFuelColumn ? headerCells.indexOf('位置') : 8
+      const notesIdx = hasFuelColumn ? headerCells.indexOf('备注') : 9
+
       const records = []
       for (let i = 1; i < lines.length; i++) {
         const cells = lines[i].split(',').map(cell => cell.replace(/^"|"$/g, '').trim())
         if (cells.length < 5) continue
 
-        const vehicle = vehicles.value.find(v => v.plate_number === cells[1])
+        const vehicle = vehicles.value.find(v => v.plate_number === cells[plateIdx])
         if (!vehicle) {
-          console.warn(`未找到车牌 ${cells[1]} 对应的车辆，跳过该记录`)
+          console.warn(`未找到车牌 ${cells[plateIdx]} 对应的车辆，跳过该记录`)
           continue
         }
 
+        const energyType = cells[typeIdx] && cells[typeIdx].includes('电') ? 'electric' : 'fuel'
+        const fuelType = fuelIdx >= 0 && cells[fuelIdx] ? cells[fuelIdx] : null
+
         records.push({
           vehicle_id: vehicle.id,
-          log_date: cells[0],
-          mileage: parseFloat(cells[2]),
-          energy_type: cells[3] === '燃油' ? 'fuel' : 'electric',
-          amount: parseFloat(cells[4]),
-          cost: cells[5] ? parseFloat(cells[5]) : null,
-          unit_price: cells[6] ? parseFloat(cells[6]) : null,
-          location_name: cells[8] || null,
-          notes: cells[9] || null
+          log_date: cells[dateIdx],
+          mileage: parseFloat(cells[mileageIdx]),
+          energy_type: energyType,
+          fuel_type: energyType === 'fuel' ? fuelType : null,
+          amount: parseFloat(cells[amountIdx]),
+          cost: cells[costIdx] ? parseFloat(cells[costIdx]) : null,
+          unit_price: cells[unitIdx] ? parseFloat(cells[unitIdx]) : null,
+          location_name: cells[locationIdx] || null,
+          notes: cells[notesIdx] || null
         })
       }
 

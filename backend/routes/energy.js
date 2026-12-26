@@ -9,6 +9,19 @@ const { query, get } = require('../config/database');
 const { authenticateUser, authenticateApiKey, checkVehicleOwnership } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 
+// 常用油品选项 (前端使用同一组值；后端保留自定义字符串兼容能力)
+const FUEL_TYPES = [
+    '92号汽油', '95号汽油', '98号汽油', '89号汽油',
+    '0号柴油', '-10号柴油', '-20号柴油', '-35号柴油'
+];
+
+function normalizeFuelType(value, energyType) {
+    if (energyType !== 'fuel') return null;
+    if (value === undefined || value === null) return null;
+    const fuelType = String(value).trim().slice(0, 50);
+    return fuelType || null;
+}
+
 /**
  * 重新计算指定车辆的所有能耗记录 (里程差和百公里油耗)
  * 解决乱序录入、补录或历史编辑导致的计算不准问题
@@ -103,6 +116,7 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
         log_date,
         mileage,
         energy_type,
+        fuel_type,
         amount,
         cost,
         unit_price,
@@ -146,14 +160,16 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
         });
     }
 
+    const normalizedFuelType = normalizeFuelType(fuel_type, energy_type);
+
     // 插入记录
     const result = await query(
         `INSERT INTO energy_logs 
-         (vehicle_id, log_date, mileage, energy_type, amount, cost, unit_price, 
+         (vehicle_id, log_date, mileage, energy_type, fuel_type, amount, cost, unit_price,
           fuel_gauge_reading, is_full, is_reset_step, is_lent, lent_to,
           location_name, location_lat, location_lng, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [vehicle_id, log_date, mileage, energy_type, amount, cost || 0, unit_price || 0,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [vehicle_id, log_date, mileage, energy_type, normalizedFuelType, amount, cost || 0, unit_price || 0,
             fuel_gauge_reading || 0, Boolean(is_full), Boolean(is_reset_step), Boolean(is_lent), lent_to || null,
             location_name, location_lat, location_lng, notes]
     );
@@ -197,6 +213,7 @@ router.get('/quick', authenticateApiKey, asyncHandler(async (req, res) => {
         location_name,
         location_lat,
         location_lng,
+        fuel_type,
         is_full
     } = req.query;
 
@@ -249,13 +266,14 @@ router.get('/quick', authenticateApiKey, asyncHandler(async (req, res) => {
     const log_date = new Date().toISOString();
     const unit_price = amountNumber > 0 ? costNumber / amountNumber : null;
     const fullTank = is_full === 'true' || is_full === '1';
+    const normalizedFuelType = normalizeFuelType(fuel_type, energy_type);
 
     const result = await query(
         `INSERT INTO energy_logs 
-         (vehicle_id, log_date, mileage, energy_type, amount, cost, unit_price, is_full,
+         (vehicle_id, log_date, mileage, energy_type, fuel_type, amount, cost, unit_price, is_full,
           location_name, location_lat, location_lng)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [vehicle_id, log_date, mileageNumber, energy_type, amountNumber, costNumber, unit_price, fullTank,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [vehicle_id, log_date, mileageNumber, energy_type, normalizedFuelType, amountNumber, costNumber, unit_price, fullTank,
             location_name, location_lat, location_lng]
     );
 
@@ -285,7 +303,7 @@ router.get('/quick', authenticateApiKey, asyncHandler(async (req, res) => {
  * 查询参数: vehicle_id, energy_type, start_date, end_date, limit, offset
  */
 router.get('/', authenticateUser, asyncHandler(async (req, res) => {
-    const { vehicle_id, energy_type, start_date, end_date, is_lent, page, limit, offset } = req.query;
+    const { vehicle_id, energy_type, fuel_type, start_date, end_date, is_lent, page, limit, offset } = req.query;
 
     let sql = `SELECT e.*, v.plate_number, v.brand, v.model 
                FROM energy_logs e 
@@ -303,6 +321,12 @@ router.get('/', authenticateUser, asyncHandler(async (req, res) => {
     if (energy_type) {
         sql += ' AND e.energy_type = ?';
         params.push(energy_type);
+    }
+
+    // 油品种类过滤
+    if (fuel_type) {
+        sql += ' AND e.fuel_type = ?';
+        params.push(fuel_type);
     }
 
     // 借出状态过滤
@@ -348,6 +372,10 @@ router.get('/', authenticateUser, asyncHandler(async (req, res) => {
     if (energy_type) {
         countSql += ' AND e.energy_type = ?';
         countParams.push(energy_type);
+    }
+    if (fuel_type) {
+        countSql += ' AND e.fuel_type = ?';
+        countParams.push(fuel_type);
     }
     if (is_lent !== undefined && is_lent !== '') {
         const isLent = is_lent === 'true' || is_lent === '1';
@@ -421,6 +449,7 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
         log_date,
         mileage,
         energy_type,
+        fuel_type,
         amount,
         cost,
         unit_price,
@@ -454,13 +483,13 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
     // 更新记录
     await query(
         `UPDATE energy_logs 
-         SET log_date = ?, mileage = ?, energy_type = ?, amount = ?, cost = ?,
+         SET log_date = ?, mileage = ?, energy_type = ?, fuel_type = ?, amount = ?, cost = ?,
              unit_price = ?, fuel_gauge_reading = ?, is_full = ?,
              is_reset_step = ?, is_lent = ?, lent_to = ?,
              location_name = ?, location_lat = ?, location_lng = ?, notes = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [log_date, mileage, energy_type, amount, cost, unit_price, fuel_gauge_reading,
+        [log_date, mileage, energy_type, normalizeFuelType(fuel_type, energy_type), amount, cost, unit_price, fuel_gauge_reading,
             Boolean(is_full), Boolean(is_reset_step), Boolean(is_lent), lent_to || null,
             location_name, location_lat, location_lng, notes, req.params.id]
     );
@@ -535,4 +564,6 @@ router.post('/recalculate/:vehicleId', authenticateUser, asyncHandler(async (req
 }));
 
 router.recalculateVehicleLogs = recalculateVehicleLogs;
+router.FUEL_TYPES = FUEL_TYPES;
+router.normalizeFuelType = normalizeFuelType;
 module.exports = router;

@@ -290,6 +290,13 @@
                                         :severity="slotProps.data.energy_type === 'electric' ? 'success' : 'warning'" />
                                 </template>
                             </Column>
+                            <Column field="fuel_type" header="油品" sortable>
+                                <template #body="slotProps">
+                                    <Tag v-if="slotProps.data.energy_type === 'fuel' && slotProps.data.fuel_type"
+                                        :value="slotProps.data.fuel_type" severity="info" />
+                                    <span v-else class="text-400">--</span>
+                                </template>
+                            </Column>
                             <Column field="mileage" header="里程 (km)" sortable>
                                 <template #body="slotProps">{{ formatNumber(slotProps.data.mileage) }}</template>
                             </Column>
@@ -622,6 +629,11 @@
                 <label>类型</label>
                 <Dropdown v-model="mgmtForm.energy_type" :options="['fuel', 'electric']" class="w-full" />
             </div>
+            <div class="field mb-3" v-if="mgmtForm.energy_type === 'fuel'">
+                <label>油品种类</label>
+                <Dropdown v-model="mgmtForm.fuel_type" :options="fuelTypeOptions" optionLabel="label"
+                    optionValue="value" class="w-full" placeholder="选择油品" />
+            </div>
             <div class="field mb-3"><label>数量 (L/kWh)</label>
                 <InputNumber v-model="mgmtForm.amount" class="w-full" :minFractionDigits="2" />
             </div>
@@ -757,6 +769,16 @@ const mgmtData = ref({
     maintenance: [],
     parts: []
 })
+const fuelTypeOptions = [
+    { label: '92号汽油', value: '92号汽油' },
+    { label: '95号汽油', value: '95号汽油' },
+    { label: '98号汽油', value: '98号汽油' },
+    { label: '89号汽油', value: '89号汽油' },
+    { label: '0号柴油', value: '0号柴油' },
+    { label: '-10号柴油', value: '-10号柴油' },
+    { label: '-20号柴油', value: '-20号柴油' },
+    { label: '-35号柴油', value: '-35号柴油' }
+]
 const mgmtVehicles = ref([])
 // 站点品牌
 const siteBranding = ref({

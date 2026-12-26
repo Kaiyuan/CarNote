@@ -483,5 +483,12 @@ export default {
     "需要更换": "需要更換",
     "所属用户": "所屬使用者",
     "安装日期": "安裝日期",
-    "显示 {first} 至 {last} 条，共 {totalRecords} 条": "顯示第 {first} 至 {last} 條，共 {totalRecords} 條"
+    "显示 {first} 至 {last} 条，共 {totalRecords} 条": "顯示第 {first} 至 {last} 條，共 {totalRecords} 條",
+
+    // Fuel grade
+    "油品": "油品",
+    "油品种类": "油品種類",
+    "选择油品": "選擇油品",
+    "选择汽油/柴油标号": "選擇汽油/柴油標號",
+    "能源类型": "能源類型"
 }
