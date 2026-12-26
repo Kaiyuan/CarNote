@@ -3,6 +3,7 @@ const router = express.Router();
 const { transaction } = require('../config/database');
 const { authenticateUser } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
+const { normalizeServiceType } = require('../utils/carCare');
 
 /**
  * 验证导入数据
@@ -110,8 +111,7 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newVehicleId = vehicleIdMap.get(record.vehicle_id);
                     if (!newVehicleId) continue;
 
-                    const allowedTypes = ['wash', 'detailing', 'wax', 'interior', 'coating', 'other'];
-                    const serviceType = allowedTypes.includes(record.service_type) ? record.service_type : 'other';
+                    const serviceType = normalizeServiceType(record.service_type) || 'other';
 
                     await tx.query(
                         'INSERT INTO car_care_records (vehicle_id, care_date, mileage, service_type, service_provider, cost, description, location_name, location_lat, location_lng, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

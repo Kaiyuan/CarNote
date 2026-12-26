@@ -736,8 +736,9 @@
                 <InputNumber v-model="mgmtForm.mileage" class="w-full" />
             </div>
             <div class="field mb-3"><label>服务类型</label>
-                <Dropdown v-model="mgmtForm.service_type" :options="carCareTypeOptions" optionLabel="label"
-                    optionValue="value" class="w-full" />
+                <AutoComplete v-model="mgmtCarCareTypeText" :suggestions="mgmtCarCareTypeSuggestions"
+                    @complete="searchMgmtCarCareTypes" dropdown :minLength="0" :forceSelection="false"
+                    placeholder="选择或输入服务类型" class="w-full" />
             </div>
             <div class="field mb-3"><label>服务门店</label>
                 <InputText v-model="mgmtForm.service_provider" class="w-full" />
@@ -812,6 +813,7 @@ import api, { adminAPI, systemAPI } from '../api'
 import { useToast } from 'primevue/usetoast'
 import TabView from 'primevue/tabview'
 import TabPanel from 'primevue/tabpanel'
+import AutoComplete from 'primevue/autocomplete'
 import { useSiteStore } from '../utils/siteStore'
 import { formatDate as fmtDate, formatDateTime as fmtDateTime, parseLocalDate, toLocalDateString } from '../utils/date'
 import { useI18n } from '../i18n'
@@ -1357,6 +1359,34 @@ const getCarCareTypeSeverity = (type) => ({
     wash: 'info', detailing: 'success', wax: 'warning',
     interior: 'info', coating: 'success', other: 'secondary'
 }[type] || 'info')
+
+const mgmtCarCareTypeSuggestions = ref([])
+const allMgmtCarCareTypeLabels = computed(() => {
+    const labels = new Set(carCareTypeOptions.map(option => option.label))
+    mgmtData.value.carCare.forEach(rec => {
+        if (rec.service_type) labels.add(getCarCareTypeLabel(rec.service_type))
+    })
+    return Array.from(labels)
+})
+const mgmtCarCareTypeText = computed({
+    get: () => {
+        const type = mgmtForm.value.service_type
+        return type === undefined || type === null ? '' : getCarCareTypeLabel(type)
+    },
+    set: (value) => {
+        const raw = value === undefined || value === null ? '' : String(value)
+        const trimmed = raw.trim()
+        const matched = carCareTypeOptions.find(option => option.label === trimmed || option.value === trimmed)
+        mgmtForm.value.service_type = matched ? matched.value : raw
+    }
+})
+const searchMgmtCarCareTypes = (event) => {
+    const query = String(event?.query || '').trim().toLowerCase()
+    const labels = allMgmtCarCareTypeLabels.value
+    mgmtCarCareTypeSuggestions.value = query
+        ? labels.filter(label => label.toLowerCase().includes(query))
+        : labels
+}
 const getPartStatusLabel = (status) => ({ normal: t('正常'), warning: t('即将需要更换'), critical: t('需要更换') }[status] || status)
 const getPartStatusSeverity = (status) => ({ normal: 'success', warning: 'warning', critical: 'danger' }[status] || 'secondary')
 

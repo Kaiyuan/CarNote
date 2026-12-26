@@ -558,5 +558,8 @@ export default {
     "导出美容洗车": "Export car care",
     "能源类型": "Energy type",
     "暂无汽车美容/洗车记录": "No car care records yet",
-    "服务门店 / 洗车店": "Service shop / car wash"
+    "服务门店 / 洗车店": "Service shop / car wash",
+    "选择或输入服务类型": "Select or enter a service type",
+    "可选择常用类型，也可直接输入自定义类型": "Choose a common type or type a custom one",
+    "服务类型不能超过 50 个字符": "Service type cannot exceed 50 characters"
 }

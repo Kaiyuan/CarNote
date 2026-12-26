@@ -208,7 +208,7 @@ CREATE TABLE IF NOT EXISTS car_care_records (
 
     care_date TIMESTAMP NOT NULL, -- 服务日期时间
     mileage INTEGER NOT NULL, -- 当前里程
-    service_type VARCHAR(50) NOT NULL, -- 服务类型: wash(洗车), detailing(精洗/美容), wax(打蜡), interior(内饰清洁), coating(镀晶/贴膜), other(其他)
+    service_type VARCHAR(50) NOT NULL, -- 服务类型: wash(洗车), detailing(精洗/美容), wax(打蜡), interior(内饰清洁), coating(镀晶/贴膜), other(其他)，也支持用户自定义文本
     service_provider VARCHAR(100), -- 服务门店
     cost DECIMAL(10, 2), -- 花费金额
     description TEXT, -- 服务项目描述

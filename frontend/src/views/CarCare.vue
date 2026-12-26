@@ -51,7 +51,7 @@
           showClear @change="loadRecords" placeholder="筛选车辆" class="w-full" />
       </div>
       <div style="width: 14rem; max-width: 100%">
-        <Dropdown v-model="filters.service_type" :options="serviceTypeOptions" optionLabel="label" optionValue="value"
+        <Dropdown v-model="filters.service_type" :options="filterServiceTypeOptions" optionLabel="label" optionValue="value"
           showClear @change="loadRecords" placeholder="筛选服务类型" class="w-full" />
       </div>
     </div>
@@ -125,8 +125,9 @@
       <div class="formgrid grid">
         <div class="field col-12 md:col-6">
           <label>服务类型 *</label>
-          <Dropdown v-model="careForm.service_type" :options="serviceTypeOptions" optionLabel="label"
-            optionValue="value" class="w-full" />
+          <AutoComplete v-model="serviceTypeText" :suggestions="serviceTypeSuggestions" @complete="searchServiceTypes"
+            dropdown :minLength="0" :forceSelection="false" placeholder="选择或输入服务类型" class="w-full" />
+          <small class="text-600">可选择常用类型，也可直接输入自定义类型</small>
         </div>
         <div class="field col-12 md:col-6">
           <label>费用 (元)</label>
@@ -180,6 +181,7 @@
 <script setup>
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useToast } from 'primevue/usetoast'
+import AutoComplete from 'primevue/autocomplete'
 import { carCareAPI, vehicleAPI, locationsAPI } from '../api'
 import PageHeader from '../components/PageHeader.vue'
 import logger from '../utils/logger'
@@ -203,6 +205,8 @@ const filters = ref({
   service_type: null
 })
 
+const knownServiceTypes = ref([])
+
 const serviceTypeOptions = [
   { label: '洗车', value: 'wash' },
   { label: '精洗/美容', value: 'detailing' },
@@ -211,6 +215,43 @@ const serviceTypeOptions = [
   { label: '镀晶/贴膜', value: 'coating' },
   { label: '其他', value: 'other' }
 ]
+
+const filterServiceTypeOptions = computed(() => {
+  const options = [...serviceTypeOptions]
+  const seen = new Set(options.map(option => option.value))
+  knownServiceTypes.value.forEach(type => {
+    if (type && !seen.has(type)) {
+      seen.add(type)
+      options.push({ label: getTypeLabel(type), value: type })
+    }
+  })
+  return options
+})
+
+const serviceTypeSuggestions = ref([])
+
+const resolveServiceTypeInput = (value) => {
+  const raw = value === undefined || value === null ? '' : String(value).trim()
+  if (!raw) return ''
+  const matched = serviceTypeOptions.find(option => option.label === raw || option.value === raw)
+  return matched ? matched.value : raw
+}
+
+const allServiceTypeLabels = computed(() => {
+  const labels = new Set(serviceTypeOptions.map(option => option.label))
+  knownServiceTypes.value.forEach(type => {
+    if (type) labels.add(getTypeLabel(type))
+  })
+  return Array.from(labels)
+})
+
+const searchServiceTypes = (event) => {
+  const query = String(event?.query || '').trim().toLowerCase()
+  const labels = allServiceTypeLabels.value
+  serviceTypeSuggestions.value = query
+    ? labels.filter(label => label.toLowerCase().includes(query))
+    : labels
+}
 
 const defaultForm = {
   vehicle_id: null,
@@ -227,6 +268,19 @@ const defaultForm = {
 }
 
 const careForm = ref({ ...defaultForm })
+
+const serviceTypeText = computed({
+  get: () => {
+    const type = careForm.value.service_type
+    return type === undefined || type === null ? '' : getTypeLabel(type)
+  },
+  set: (value) => {
+    const raw = value === undefined || value === null ? '' : String(value)
+    const trimmed = raw.trim()
+    const matched = serviceTypeOptions.find(option => option.label === trimmed || option.value === trimmed)
+    careForm.value.service_type = matched ? matched.value : raw
+  }
+})
 
 const stats = computed(() => {
   const list = records.value
@@ -271,6 +325,11 @@ const loadRecords = async () => {
 
     const res = await carCareAPI.getList(params)
     if (res.success) {
+      const knownTypes = new Set(knownServiceTypes.value)
+      res.data.forEach(rec => {
+        if (rec.service_type) knownTypes.add(rec.service_type)
+      })
+      knownServiceTypes.value = Array.from(knownTypes)
       records.value = res.data.map(rec => ({
         ...rec,
         plate_number: rec.plate_number || vehicles.value.find(v => v.id === rec.vehicle_id)?.plate_number || '未知车辆'
@@ -315,8 +374,13 @@ const editRecord = (record) => {
 
 const saveRecord = async () => {
   const form = careForm.value
-  if (!form.vehicle_id || !form.care_date || form.mileage === null || form.mileage === undefined || form.mileage === '' || !form.service_type) {
+  const serviceType = resolveServiceTypeInput(form.service_type)
+  if (!form.vehicle_id || !form.care_date || form.mileage === null || form.mileage === undefined || form.mileage === '' || !serviceType) {
     toast.add({ severity: 'warn', summary: '提示', detail: '请填写必填项 (车辆、日期、里程、服务类型)', life: 3000 })
+    return
+  }
+  if (serviceType.length > 50) {
+    toast.add({ severity: 'warn', summary: '提示', detail: '服务类型不能超过 50 个字符', life: 3000 })
     return
   }
 
@@ -324,6 +388,7 @@ const saveRecord = async () => {
   try {
     const data = {
       ...form,
+      service_type: serviceType,
       care_date: toUtcIsoString(form.care_date),
       location_name: form.location_name || form.service_provider || null
     }

@@ -8,12 +8,11 @@ const router = express.Router();
 const { query, get } = require('../config/database');
 const { authenticateUser } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
-
-const SERVICE_TYPES = ['wash', 'detailing', 'wax', 'interior', 'coating', 'other'];
-
-function normalizeServiceType(value) {
-    return SERVICE_TYPES.includes(value) ? value : null;
-}
+const {
+    SERVICE_TYPES,
+    MAX_SERVICE_TYPE_LENGTH,
+    normalizeServiceType
+} = require('../utils/carCare');
 
 function normalizeCost(value) {
     if (value === undefined || value === null || value === '') return null;
@@ -60,20 +59,23 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
         notes
     } = req.body;
 
-    if (!vehicle_id || !care_date || mileage === undefined || mileage === null || mileage === '' || !service_type) {
+    const rawServiceType = service_type === undefined || service_type === null ? '' : String(service_type).trim();
+
+    if (!vehicle_id || !care_date || mileage === undefined || mileage === null || mileage === '' || !rawServiceType) {
         return res.status(400).json({
             success: false,
             message: '车辆、日期、里程和服务类型不能为空'
         });
     }
 
-    const normalizedType = normalizeServiceType(service_type);
-    if (!normalizedType) {
+    if (rawServiceType.length > MAX_SERVICE_TYPE_LENGTH) {
         return res.status(400).json({
             success: false,
-            message: '服务类型无效，必须是 wash、detailing、wax、interior、coating 或 other'
+            message: `服务类型不能超过 ${MAX_SERVICE_TYPE_LENGTH} 个字符`
         });
     }
+
+    const normalizedType = normalizeServiceType(rawServiceType);
 
     const mileageNumber = Number(mileage);
     if (!Number.isFinite(mileageNumber) || mileageNumber < 0) {
@@ -211,14 +213,17 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
         return res.status(404).json({ success: false, message: '记录不存在' });
     }
 
-    if (!care_date || mileage === undefined || mileage === null || mileage === '' || !service_type) {
+    const rawServiceType = service_type === undefined || service_type === null ? '' : String(service_type).trim();
+
+    if (!care_date || mileage === undefined || mileage === null || mileage === '' || !rawServiceType) {
         return res.status(400).json({ success: false, message: '日期、里程和服务类型不能为空' });
     }
 
-    const normalizedType = normalizeServiceType(service_type);
-    if (!normalizedType) {
-        return res.status(400).json({ success: false, message: '服务类型无效' });
+    if (rawServiceType.length > MAX_SERVICE_TYPE_LENGTH) {
+        return res.status(400).json({ success: false, message: `服务类型不能超过 ${MAX_SERVICE_TYPE_LENGTH} 个字符` });
     }
+
+    const normalizedType = normalizeServiceType(rawServiceType);
 
     const mileageNumber = Number(mileage);
     if (!Number.isFinite(mileageNumber) || mileageNumber < 0) {

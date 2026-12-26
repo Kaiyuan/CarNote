@@ -7,6 +7,7 @@ const { authenticateUser, isAdmin, createAuditLog } = require('../middleware/aut
 const { asyncHandler } = require('../middleware/errorHandler');
 const { invalidateUserSessions } = require('../utils/session');
 const { recalculateVehicleLogs } = require('./energy');
+const { normalizeServiceType } = require('../utils/carCare');
 
 // All routes here require admin
 router.use(authenticateUser, isAdmin);
@@ -367,12 +368,12 @@ router.get('/car-care', asyncHandler(async (req, res) => {
 
 router.put('/car-care/:id', asyncHandler(async (req, res) => {
     const { care_date, mileage, service_type, service_provider, cost, description, location_name, notes } = req.body;
-    const allowedTypes = ['wash', 'detailing', 'wax', 'interior', 'coating', 'other'];
+    const normalizedType = normalizeServiceType(service_type) || 'other';
     await query(
         `UPDATE car_care_records
          SET care_date=?, mileage=?, service_type=?, service_provider=?, cost=?, description=?, location_name=?, notes=?, updated_at=CURRENT_TIMESTAMP
          WHERE id=?`,
-        [care_date, mileage, allowedTypes.includes(service_type) ? service_type : 'other', service_provider || null, cost || null, description || null, location_name || null, notes || null, req.params.id]
+        [care_date, mileage, normalizedType, service_provider || null, cost || null, description || null, location_name || null, notes || null, req.params.id]
     );
     res.json({ success: true, message: '汽车美容/洗车记录已更新' });
 }));
