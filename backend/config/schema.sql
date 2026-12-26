@@ -209,7 +209,11 @@ CREATE TABLE IF NOT EXISTS parts (
 
     part_number VARCHAR(50), -- 配件编号/型号
 
-    price DECIMAL(10, 2), -- 配件价格
+    quantity INTEGER DEFAULT 1, -- 数量
+
+    unit_price DECIMAL(10, 2), -- 单价
+
+    price DECIMAL(10, 2), -- 总价 (单价 * 数量)
 
     installed_date DATE, -- 安装日期
 

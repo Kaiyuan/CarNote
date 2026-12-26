@@ -188,6 +188,29 @@ async function ensureSqliteApiKeyColumns() {
 }
 
 /**
+ * 为旧版 SQLite 配件表增量添加数量与单价列，并回填历史数据。
+ */
+async function ensureSqlitePartColumns() {
+    const columns = await query('PRAGMA table_info(parts)');
+    if (!columns.length) return;
+
+    const existing = new Set(columns.map(column => column.name));
+
+    if (!existing.has('quantity')) {
+        await query('ALTER TABLE parts ADD COLUMN quantity INTEGER DEFAULT 1');
+        console.log('[数据库迁移] parts 表已添加列: quantity');
+    }
+
+    if (!existing.has('unit_price')) {
+        await query('ALTER TABLE parts ADD COLUMN unit_price DECIMAL(10, 2)');
+        console.log('[数据库迁移] parts 表已添加列: unit_price');
+    }
+
+    await query('UPDATE parts SET quantity = 1 WHERE quantity IS NULL OR quantity < 1');
+    await query('UPDATE parts SET unit_price = price WHERE unit_price IS NULL AND price IS NOT NULL');
+}
+
+/**
  * 将旧版明文 API Key 就地替换为 SHA-256 哈希并记录展示前缀。
  * key_prefix 为空的记录视为尚未迁移；更新时再次检查，避免并发启动重复哈希。
  */
@@ -232,6 +255,7 @@ async function migrateSQLite() {
         // 新列优先使用 ALTER TABLE 增量添加，避免整表重建影响其他表的外键
         await ensureSqliteUserColumns();
         await ensureSqliteApiKeyColumns();
+        await ensureSqlitePartColumns();
 
         // 1. 定义期望的架构模板
         const tablesTemplates = [
@@ -328,6 +352,8 @@ async function migrateSQLite() {
                 vehicle_id INTEGER NOT NULL,
                 name VARCHAR(100) NOT NULL,
                 part_number VARCHAR(50),
+                quantity INTEGER DEFAULT 1,
+                unit_price DECIMAL(10, 2),
                 price DECIMAL(10, 2),
                 installed_date DATE,
                 installed_mileage INTEGER,
@@ -671,6 +697,20 @@ async function migratePostgreSQL() {
         await query("ALTER TABLE parts ADD COLUMN price DECIMAL(10, 2)");
     }
 
+    // parts quantity & unit price columns
+    const partQuantityExists = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'parts' AND column_name = 'quantity'");
+    if (partQuantityExists.length === 0) {
+        await query("ALTER TABLE parts ADD COLUMN quantity INTEGER DEFAULT 1");
+    }
+
+    const partUnitPriceExists = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'parts' AND column_name = 'unit_price'");
+    if (partUnitPriceExists.length === 0) {
+        await query("ALTER TABLE parts ADD COLUMN unit_price DECIMAL(10, 2)");
+    }
+
+    await query("UPDATE parts SET quantity = 1 WHERE quantity IS NULL OR quantity < 1");
+    await query("UPDATE parts SET unit_price = price WHERE unit_price IS NULL AND price IS NOT NULL");
+
     // part_replacements location columns
     const partReplacementsLocExists = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'part_replacements' AND column_name = 'location_name'");
     if (partReplacementsLocExists.length === 0) {
@@ -830,6 +870,8 @@ const allExpectedTables = [
             vehicle_id INTEGER NOT NULL,
             name VARCHAR(100) NOT NULL,
             part_number VARCHAR(50),
+            quantity INTEGER DEFAULT 1,
+            unit_price DECIMAL(10, 2),
             price DECIMAL(10, 2),
             installed_date DATE,
             installed_mileage INTEGER,

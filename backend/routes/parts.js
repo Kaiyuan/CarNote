@@ -10,6 +10,32 @@ const { authenticateUser } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 
 /**
+ * 规范化配件数量与价格：总价 = 单价 * 数量
+ * 兼容旧客户端：只传 price 时按数量 1 处理，单价取 price。
+ */
+function normalizePartPricing(body = {}) {
+    const rawQuantity = Number(body.quantity);
+    const quantity = Number.isFinite(rawQuantity) && rawQuantity >= 1 ? Math.floor(rawQuantity) : 1;
+
+    const hasUnitPrice = body.unit_price !== undefined && body.unit_price !== null && body.unit_price !== '';
+    const hasPrice = body.price !== undefined && body.price !== null && body.price !== '';
+
+    let unitPrice = hasUnitPrice ? Number(body.unit_price) : null;
+    if (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) unitPrice = null;
+
+    let price = hasPrice ? Number(body.price) : null;
+    if (price !== null && (!Number.isFinite(price) || price < 0)) price = null;
+
+    if (unitPrice !== null) {
+        price = Math.round(unitPrice * quantity * 100) / 100;
+    } else if (price !== null) {
+        unitPrice = Math.round((price / quantity) * 100) / 100;
+    }
+
+    return { quantity, unit_price: unitPrice, price };
+}
+
+/**
  * 添加配件
  * POST /api/parts
  */
@@ -18,6 +44,8 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
         vehicle_id,
         name,
         part_number,
+        quantity,
+        unit_price,
         price,
         installed_date,
         installed_mileage,
@@ -26,6 +54,8 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
         photo_url,
         notes
     } = req.body;
+
+    const pricing = normalizePartPricing({ quantity, unit_price, price });
 
     // 验证必填字段
     if (!vehicle_id || !name) {
@@ -74,11 +104,12 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
     // 插入配件
     const result = await query(
         `INSERT INTO parts 
-         (vehicle_id, name, part_number, price, installed_date, installed_mileage,
+         (vehicle_id, name, part_number, quantity, unit_price, price, installed_date, installed_mileage,
           recommended_replacement_mileage, recommended_replacement_months, status, photo_url, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [vehicle_id, name, part_number, price, installed_date, installed_mileage,
-            recommended_replacement_mileage, recommended_replacement_months, status, photo_url, notes]
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [vehicle_id, name, part_number, pricing.quantity, pricing.unit_price, pricing.price,
+            installed_date, installed_mileage, recommended_replacement_mileage,
+            recommended_replacement_months, status, photo_url, notes]
     );
 
     res.status(201).json({
@@ -150,6 +181,8 @@ router.get('/', authenticateUser, asyncHandler(async (req, res) => {
 
         return {
             ...part,
+            quantity: part.quantity != null && Number(part.quantity) >= 1 ? Number(part.quantity) : 1,
+            unit_price: part.unit_price != null ? part.unit_price : part.price,
             computed_status: newStatus
         };
     });
@@ -201,6 +234,8 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
     const {
         name,
         part_number,
+        quantity,
+        unit_price,
         price,
         installed_date,
         installed_mileage,
@@ -210,6 +245,8 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
         photo_url,
         notes
     } = req.body;
+
+    const pricing = normalizePartPricing({ quantity, unit_price, price });
 
     // 验证配件存在且属于该用户
     const part = await get(
@@ -230,13 +267,13 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
     // 更新配件
     await query(
         `UPDATE parts 
-         SET name = ?, part_number = ?, price = ?, installed_date = ?, installed_mileage = ?,
+         SET name = ?, part_number = ?, quantity = ?, unit_price = ?, price = ?, installed_date = ?, installed_mileage = ?,
              recommended_replacement_mileage = ?, recommended_replacement_months = ?,
              status = ?, photo_url = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [name, part_number, price, installed_date, installed_mileage,
-            recommended_replacement_mileage, recommended_replacement_months,
-            status, photo_url, notes, req.params.id]
+        [name, part_number, pricing.quantity, pricing.unit_price, pricing.price,
+            installed_date, installed_mileage, recommended_replacement_mileage,
+            recommended_replacement_months, status, photo_url, notes, req.params.id]
     );
 
     res.json({

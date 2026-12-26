@@ -54,9 +54,17 @@
                 <i class="pi pi-car mr-2"></i>
                 安装里程: {{ formatNumber(part.installed_mileage) }} km
               </div>
-              <div class="mb-2" v-if="part.price != null">
+              <div class="mb-2" v-if="part.unit_price != null || part.price != null">
                 <i class="pi pi-wallet mr-2"></i>
-                价格: {{ formatCurrency(part.price) }}
+                单价: {{ formatCurrency(getUnitPrice(part)) }}
+              </div>
+              <div class="mb-2" v-if="part.quantity != null">
+                <i class="pi pi-box mr-2"></i>
+                数量: {{ part.quantity }}
+              </div>
+              <div class="mb-2 font-bold" v-if="part.price != null">
+                <i class="pi pi-calculator mr-2"></i>
+                总价: {{ formatCurrency(part.price) }}
               </div>
               
               <!-- 有寿命设置：显示预期寿命 -->
@@ -120,9 +128,21 @@
           <InputText v-model="partForm.part_number" class="w-full" />
         </div>
         <div class="field col-12 md:col-6">
-          <label>价格 (元)</label>
-          <InputNumber v-model="partForm.price" class="w-full" :min="0" :maxFractionDigits="2"
+          <label>数量</label>
+          <InputNumber v-model="partForm.quantity" class="w-full" :min="1" :maxFractionDigits="0"
+            :useGrouping="false" />
+        </div>
+      </div>
+
+      <div class="formgrid grid">
+        <div class="field col-12 md:col-6">
+          <label>单价 (元)</label>
+          <InputNumber v-model="partForm.unit_price" class="w-full" :min="0" :maxFractionDigits="2"
             :inputProps="{ inputmode: 'decimal' }" />
+        </div>
+        <div class="field col-12 md:col-6">
+          <label>总价 (元)</label>
+          <InputNumber :modelValue="partTotalPrice" class="w-full" disabled />
         </div>
       </div>
 
@@ -254,7 +274,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { partsAPI, vehicleAPI, locationsAPI } from '../api'
@@ -291,6 +311,8 @@ const defaultPartForm = {
   vehicle_id: null,
   name: '',
   part_number: '',
+  quantity: 1,
+  unit_price: null,
   price: null,
   installed_date: new Date(),
   installed_mileage: null,
@@ -300,6 +322,17 @@ const defaultPartForm = {
 }
 
 const partForm = ref({ ...defaultPartForm })
+
+// 总价 = 单价 * 数量
+const partTotalPrice = computed(() => {
+  const unitPrice = partForm.value.unit_price
+  if (unitPrice === null || unitPrice === undefined || unitPrice === '' || !Number.isFinite(Number(unitPrice))) {
+    return null
+  }
+  const rawQuantity = Number(partForm.value.quantity)
+  const quantity = Number.isFinite(rawQuantity) && rawQuantity >= 1 ? Math.floor(rawQuantity) : 1
+  return Math.round(Number(unitPrice) * quantity * 100) / 100
+})
 
 const replaceForm = ref({
   replacement_date: new Date(),
@@ -378,8 +411,14 @@ const openAddDialog = () => {
 // 编辑配件
 const editPart = (part) => {
   editingPart.value = part
+  const quantity = part.quantity != null && Number(part.quantity) >= 1 ? Math.floor(Number(part.quantity)) : 1
+  const unitPrice = part.unit_price != null
+    ? Number(part.unit_price)
+    : (part.price != null ? Number(part.price) / quantity : null)
   partForm.value = {
     ...part,
+    quantity,
+    unit_price: unitPrice,
     price: part.price != null ? Number(part.price) : null,
     installed_date: parseLocalDate(part.installed_date)
   }
@@ -396,6 +435,10 @@ const savePart = async () => {
   saving.value = true
   try {
     const data = { ...partForm.value }
+    const rawQuantity = Number(data.quantity)
+    data.quantity = Number.isFinite(rawQuantity) && rawQuantity >= 1 ? Math.floor(rawQuantity) : 1
+    data.unit_price = data.unit_price === '' || data.unit_price === undefined ? null : data.unit_price
+    data.price = partTotalPrice.value
     if (data.installed_date) data.installed_date = toLocalDateString(data.installed_date)
 
     let res
@@ -537,6 +580,11 @@ const getVehiclePlate = (id) => vehicles.value.find(v => v.id === id)?.plate_num
 const formatDate = fmtDate
 const formatNumber = (num) => num ? num.toLocaleString() : 0
 const formatCurrency = (val) => val != null ? '¥' + Number(val).toFixed(2) : '¥0.00'
+const getUnitPrice = (part) => {
+  if (part.unit_price != null) return Number(part.unit_price)
+  const quantity = part.quantity != null && Number(part.quantity) >= 1 ? Number(part.quantity) : 1
+  return part.price != null ? Number(part.price) / quantity : 0
+}
 
 const getStatusLabel = (status) => {
   const map = { 'normal': '正常', 'warning': '即将更换', 'critical': '急需更换' }

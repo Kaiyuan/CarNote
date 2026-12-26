@@ -106,9 +106,23 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                     const newVehicleId = vehicleIdMap.get(part.vehicle_id);
                     if (!newVehicleId) continue;
 
+                    const rawQuantity = Number(part.quantity);
+                    const quantity = Number.isFinite(rawQuantity) && rawQuantity >= 1 ? Math.floor(rawQuantity) : 1;
+                    const hasUnitPrice = part.unit_price !== undefined && part.unit_price !== null && part.unit_price !== '';
+                    const hasPrice = part.price !== undefined && part.price !== null && part.price !== '';
+                    let unitPrice = hasUnitPrice ? Number(part.unit_price) : null;
+                    if (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) unitPrice = null;
+                    let price = hasPrice ? Number(part.price) : null;
+                    if (price !== null && (!Number.isFinite(price) || price < 0)) price = null;
+                    if (unitPrice !== null) {
+                        price = Math.round(unitPrice * quantity * 100) / 100;
+                    } else if (price !== null) {
+                        unitPrice = Math.round((price / quantity) * 100) / 100;
+                    }
+
                     const result = await tx.query(
-                        'INSERT INTO parts (vehicle_id, name, part_number, price, installed_date, installed_mileage, recommended_replacement_mileage, recommended_replacement_months, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                        [newVehicleId, part.name, part.part_number, part.price, part.installed_date, part.installed_mileage, part.recommended_replacement_mileage, part.recommended_replacement_months, part.status, part.notes]
+                        'INSERT INTO parts (vehicle_id, name, part_number, quantity, unit_price, price, installed_date, installed_mileage, recommended_replacement_mileage, recommended_replacement_months, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [newVehicleId, part.name, part.part_number, quantity, unitPrice, price, part.installed_date, part.installed_mileage, part.recommended_replacement_mileage, part.recommended_replacement_months, part.status, part.notes]
                     );
                     partIdMap.set(part.id, { newId: result.lastID, vehicleId: newVehicleId });
                 }

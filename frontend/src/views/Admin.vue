@@ -348,6 +348,10 @@
                             <Column field="plate_number" header="车辆" sortable></Column>
                             <Column field="name" header="配件名" sortable></Column>
                             <Column field="part_number" header="配件编号" sortable></Column>
+                            <Column field="quantity" header="数量" sortable></Column>
+                            <Column field="price" header="总价" sortable>
+                                <template #body="slotProps">{{ formatCurrency(slotProps.data.price) }}</template>
+                            </Column>
                             <Column field="installed_date" header="安装日期" sortable>
                                 <template #body="slotProps">{{ formatDate(slotProps.data.installed_date) }}</template>
                             </Column>
