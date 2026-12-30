@@ -620,30 +620,74 @@
 
         <!-- 通用管理项编辑对话框 (车辆) -->
         <Dialog :visible="mgmtDialogs.vehicle" @update:visible="mgmtDialogs.vehicle = $event" header="编辑车辆"
-            :modal="true" :breakpoints="{ '960px': '85vw', '640px': '95vw' }" style="width: 450px">
-            <div class="field mb-3"><label>牌号</label>
-                <InputText v-model="mgmtForm.plate_number" class="w-full" />
-            </div>
-            <div class="field mb-3"><label>品牌</label>
-                <InputText v-model="mgmtForm.brand" class="w-full" />
-            </div>
-            <div class="field mb-3"><label>型号</label>
-                <InputText v-model="mgmtForm.model" class="w-full" />
-            </div>
-            <div class="field mb-3"><label>年份</label>
-                <InputNumber v-model="mgmtForm.year" :useGrouping="false" class="w-full" />
-            </div>
-            <div class="field mb-3">
-                <label>动力类型</label>
-                <Dropdown v-model="mgmtForm.power_type" :options="['fuel', 'electric', 'hybrid']" class="w-full" />
-            </div>
-            <div class="field mb-3"><label>里程 (km)</label>
-                <InputNumber v-model="mgmtForm.current_mileage" class="w-full" />
-            </div>
-            <div class="field mb-3"><label>购车时间</label>
-                <Calendar v-model="mgmtForm.purchase_date" class="w-full" dateFormat="yy-mm-dd" showIcon />
-            </div>
-            <div class="field mb-3"><label>说明</label><Textarea v-model="mgmtForm.description" rows="2" class="w-full" />
+            :modal="true" :breakpoints="{ '960px': '85vw', '640px': '95vw' }" style="width: 600px">
+            <div style="max-height: 70vh; overflow-y: auto; padding-right: 0.25rem;">
+                <div class="formgrid grid">
+                    <div class="field mb-3 col-12 md:col-6"><label>牌号</label>
+                        <InputText v-model="mgmtForm.plate_number" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6">
+                        <label>动力类型</label>
+                        <Dropdown v-model="mgmtForm.power_type" :options="['fuel', 'electric', 'hybrid']" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>品牌</label>
+                        <InputText v-model="mgmtForm.brand" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>型号</label>
+                        <InputText v-model="mgmtForm.model" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>年份</label>
+                        <InputNumber v-model="mgmtForm.year" :useGrouping="false" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>车身颜色</label>
+                        <InputText v-model="mgmtForm.color" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>车架号 (VIN)</label>
+                        <InputText v-model="mgmtForm.vin" class="w-full" maxlength="17" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>发动机号</label>
+                        <InputText v-model="mgmtForm.engine_number" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>初登日期</label>
+                        <Calendar v-model="mgmtForm.registration_date" class="w-full" dateFormat="yy-mm-dd" showIcon />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6">
+                        <label>使用性质</label>
+                        <Dropdown v-model="mgmtForm.usage_nature" :options="vehicleUsageNatureOptions" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>排量 (L)</label>
+                        <InputNumber v-model="mgmtForm.displacement" class="w-full" :min="0" :minFractionDigits="1" :maxFractionDigits="2" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>核定载客人数</label>
+                        <InputNumber v-model="mgmtForm.seats" class="w-full" :min="1" :max="100" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>购车价格 / 新车购置价 (元)</label>
+                        <InputNumber v-model="mgmtForm.purchase_price" class="w-full" :min="0" :maxFractionDigits="2" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>里程 (km)</label>
+                        <InputNumber v-model="mgmtForm.current_mileage" class="w-full" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>购车时间</label>
+                        <Calendar v-model="mgmtForm.purchase_date" class="w-full" dateFormat="yy-mm-dd" showIcon />
+                    </div>
+                </div>
+                <div class="field mb-3">
+                    <div class="flex align-items-center gap-2">
+                        <Checkbox v-model="mgmtForm.has_car_loan" :binary="true" inputId="admin_vehicle_has_loan" />
+                        <label for="admin_vehicle_has_loan" style="margin: 0; font-weight: 600;">有车贷</label>
+                    </div>
+                </div>
+                <div v-if="mgmtForm.has_car_loan" class="formgrid grid">
+                    <div class="field mb-3 col-12 md:col-6"><label>车贷总期数</label>
+                        <InputNumber v-model="mgmtForm.loan_periods" class="w-full" :min="1" :max="600" />
+                    </div>
+                    <div class="field mb-3 col-12 md:col-6"><label>每期还款 (元)</label>
+                        <InputNumber v-model="mgmtForm.loan_monthly_payment" class="w-full" :min="0" :maxFractionDigits="2" />
+                    </div>
+                </div>
+                <div class="field mb-3"><label>说明</label>
+                    <Textarea v-model="mgmtForm.description" rows="2" class="w-full" />
+                </div>
             </div>
             <template #footer>
                 <Button label="取消" text @click="mgmtDialogs.vehicle = false" />
@@ -856,6 +900,7 @@ const carCareTypeOptions = [
     { label: '镀晶/贴膜', value: 'coating' },
     { label: '其他', value: 'other' }
 ]
+const vehicleUsageNatureOptions = ['非营运', '营运', '租赁', '公务', '其他']
 const mgmtVehicles = ref([])
 // 站点品牌
 const siteBranding = ref({
@@ -1136,10 +1181,14 @@ const editMgmtItem = (type, item) => {
     if (mgmtForm.value.maintenance_date) mgmtForm.value.maintenance_date = parseLocalDate(mgmtForm.value.maintenance_date)
     if (mgmtForm.value.care_date) mgmtForm.value.care_date = parseLocalDate(mgmtForm.value.care_date)
     if (mgmtForm.value.buy_date) mgmtForm.value.buy_date = parseLocalDate(mgmtForm.value.buy_date)
+    if (mgmtForm.value.registration_date) mgmtForm.value.registration_date = parseLocalDate(mgmtForm.value.registration_date)
     if (type === 'energy') {
         mgmtForm.value.is_full = mgmtForm.value.is_full === 1 || mgmtForm.value.is_full === true
         mgmtForm.value.is_reset_step = mgmtForm.value.is_reset_step === 1 || mgmtForm.value.is_reset_step === true
         mgmtForm.value.is_lent = mgmtForm.value.is_lent === 1 || mgmtForm.value.is_lent === true
+    }
+    if (type === 'vehicle') {
+        mgmtForm.value.has_car_loan = mgmtForm.value.has_car_loan === 1 || mgmtForm.value.has_car_loan === true || mgmtForm.value.has_car_loan === '1'
     }
     mgmtDialogs.value[type] = true
 }
@@ -1148,7 +1197,11 @@ const saveMgmtItem = async (type) => {
     try {
         let res
         const id = mgmtForm.value.id
-        if (type === 'vehicle') res = await adminAPI.updateVehicle(id, mgmtForm.value)
+        if (type === 'vehicle') {
+            mgmtForm.value.purchase_date = toLocalDateString(mgmtForm.value.purchase_date)
+            mgmtForm.value.registration_date = toLocalDateString(mgmtForm.value.registration_date)
+            res = await adminAPI.updateVehicle(id, mgmtForm.value)
+        }
         else if (type === 'energy') res = await adminAPI.updateEnergy(id, mgmtForm.value)
         else if (type === 'maintenance') res = await adminAPI.updateMaintenance(id, mgmtForm.value)
         else if (type === 'carCare') res = await adminAPI.updateCarCare(id, mgmtForm.value)

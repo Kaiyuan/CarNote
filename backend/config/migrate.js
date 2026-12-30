@@ -188,6 +188,36 @@ async function ensureSqliteApiKeyColumns() {
 }
 
 /**
+ * 为旧版 SQLite 车辆表增量添加车架号、车贷及车险资料字段。
+ */
+async function ensureSqliteVehicleColumns() {
+    const columns = await query('PRAGMA table_info(vehicles)');
+    if (!columns.length) return;
+
+    const existing = new Set(columns.map(column => column.name));
+    const additions = [
+        ['vin', 'VARCHAR(17)'],
+        ['engine_number', 'VARCHAR(50)'],
+        ['color', 'VARCHAR(30)'],
+        ['registration_date', 'DATE'],
+        ['usage_nature', 'VARCHAR(50)'],
+        ['seats', 'INTEGER'],
+        ['displacement', 'DECIMAL(4, 2)'],
+        ['purchase_price', 'DECIMAL(12, 2)'],
+        ['has_car_loan', 'BOOLEAN DEFAULT 0'],
+        ['loan_periods', 'INTEGER'],
+        ['loan_monthly_payment', 'DECIMAL(10, 2)']
+    ];
+
+    for (const [name, definition] of additions) {
+        if (!existing.has(name)) {
+            await query(`ALTER TABLE vehicles ADD COLUMN ${name} ${definition}`);
+            console.log(`[数据库迁移] vehicles 表已添加列: ${name}`);
+        }
+    }
+}
+
+/**
  * 为旧版 SQLite 配件表增量添加数量与单价列，并回填历史数据。
  */
 async function ensureSqlitePartColumns() {
@@ -268,6 +298,7 @@ async function migrateSQLite() {
         // 新列优先使用 ALTER TABLE 增量添加，避免整表重建影响其他表的外键
         await ensureSqliteUserColumns();
         await ensureSqliteApiKeyColumns();
+        await ensureSqliteVehicleColumns();
         await ensureSqlitePartColumns();
         await ensureSqliteEnergyColumns();
 
@@ -308,6 +339,17 @@ async function migrateSQLite() {
                 purchase_date DATE,
                 photo_url VARCHAR(255),
                 description TEXT,
+                vin VARCHAR(17),
+                engine_number VARCHAR(50),
+                color VARCHAR(30),
+                registration_date DATE,
+                usage_nature VARCHAR(50),
+                seats INTEGER,
+                displacement DECIMAL(4, 2),
+                purchase_price DECIMAL(12, 2),
+                has_car_loan BOOLEAN DEFAULT 0,
+                loan_periods INTEGER,
+                loan_monthly_payment DECIMAL(10, 2),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -624,6 +666,30 @@ async function migratePostgreSQL() {
         await query("ALTER TABLE vehicles ADD COLUMN purchase_date DATE");
     }
 
+    // vehicles 车架号、车险资料与车贷字段
+    const vehicleExtraColumns = [
+        ['vin', 'VARCHAR(17)'],
+        ['engine_number', 'VARCHAR(50)'],
+        ['color', 'VARCHAR(30)'],
+        ['registration_date', 'DATE'],
+        ['usage_nature', 'VARCHAR(50)'],
+        ['seats', 'INTEGER'],
+        ['displacement', 'DECIMAL(4, 2)'],
+        ['purchase_price', 'DECIMAL(12, 2)'],
+        ['has_car_loan', 'BOOLEAN DEFAULT FALSE'],
+        ['loan_periods', 'INTEGER'],
+        ['loan_monthly_payment', 'DECIMAL(10, 2)']
+    ];
+    for (const [columnName, columnDefinition] of vehicleExtraColumns) {
+        const columnExists = await query(
+            "SELECT 1 FROM information_schema.columns WHERE table_name = 'vehicles' AND column_name = ?",
+            [columnName]
+        );
+        if (columnExists.length === 0) {
+            await query(`ALTER TABLE vehicles ADD COLUMN ${columnName} ${columnDefinition}`);
+        }
+    }
+
     const verifyExists = await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_verified'");
     if (verifyExists.length === 0) {
         await query("ALTER TABLE users ADD COLUMN verification_code VARCHAR(20)");
@@ -811,6 +877,17 @@ const allExpectedTables = [
             purchase_date DATE,
             photo_url VARCHAR(255),
             description TEXT,
+            vin VARCHAR(17),
+            engine_number VARCHAR(50),
+            color VARCHAR(30),
+            registration_date DATE,
+            usage_nature VARCHAR(50),
+            seats INTEGER,
+            displacement DECIMAL(4, 2),
+            purchase_price DECIMAL(12, 2),
+            has_car_loan BOOLEAN DEFAULT 0,
+            loan_periods INTEGER,
+            loan_monthly_payment DECIMAL(10, 2),
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -1206,6 +1283,7 @@ async function checkAndEnsureAllTablesExist() {
     try {
         const indexes = [
             "CREATE INDEX IF NOT EXISTS idx_vehicles_user_id ON vehicles(user_id)",
+            "CREATE INDEX IF NOT EXISTS idx_vehicles_vin ON vehicles(vin)",
             "CREATE INDEX IF NOT EXISTS idx_energy_logs_vehicle_id ON energy_logs(vehicle_id)",
             "CREATE INDEX IF NOT EXISTS idx_energy_logs_date ON energy_logs(log_date)",
             "CREATE INDEX IF NOT EXISTS idx_maintenance_vehicle_id ON maintenance_records(vehicle_id)",

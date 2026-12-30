@@ -5,9 +5,9 @@
 <template>
   <div>
     <PageHeader eyebrow="Garage" title="车辆管理"
-      description="集中维护车辆资料、动力类型与当前里程，为所有记录提供统一基础。">
+      description="集中维护车辆资料、动力类型、车贷与车险信息，为所有记录提供统一基础。">
       <template #actions>
-        <Button label="添加车辆" icon="pi pi-plus" @click="showDialog = true" />
+        <Button label="添加车辆" icon="pi pi-plus" @click="openAddDialog" />
       </template>
     </PageHeader>
 
@@ -15,6 +15,11 @@
     <DataTable :value="vehicles" :loading="loading" stripedRows responsiveLayout="stack" breakpoint="960px"
       class="responsive-table">
       <Column field="plate_number" header="车牌号" sortable></Column>
+      <Column field="vin" header="车架号">
+        <template #body="slotProps">
+          {{ slotProps.data.vin || '--' }}
+        </template>
+      </Column>
       <Column field="brand" header="品牌"></Column>
       <Column field="model" header="型号"></Column>
       <Column field="power_type" header="动力类型">
@@ -31,6 +36,14 @@
       <Column field="purchase_date" header="购车时间" sortable>
         <template #body="slotProps">{{ formatDate(slotProps.data.purchase_date) }}</template>
       </Column>
+      <Column header="车贷">
+        <template #body="slotProps">
+          <span v-if="slotProps.data.has_car_loan">
+            {{ slotProps.data.loan_periods || '-' }} 期 / ¥{{ formatCurrency(slotProps.data.loan_monthly_payment) }}
+          </span>
+          <span v-else class="text-500">无</span>
+        </template>
+      </Column>
       <Column header="操作" style="width: 8rem">
         <template #body="slotProps">
           <Button icon="pi pi-pencil" text rounded severity="secondary" @click="editVehicle(slotProps.data)" />
@@ -42,42 +55,115 @@
           <i class="pi pi-car"></i>
           <div class="font-semibold text-900 mb-1">还没有车辆</div>
           <div class="text-600 mb-3">添加第一辆车，开始记录用车数据</div>
-          <Button label="添加车辆" icon="pi pi-plus" @click="showDialog = true" />
+          <Button label="添加车辆" icon="pi pi-plus" @click="openAddDialog" />
         </div>
       </template>
     </DataTable>
 
     <!-- 添加/编辑对话框 -->
     <Dialog :visible="showDialog" @update:visible="showDialog = $event" :header="editingVehicle ? '编辑车辆' : '添加车辆'"
-      :modal="true" :breakpoints="{ '960px': '75vw', '640px': '95vw' }" :style="{ width: '500px' }">
-      <div class="field">
-        <label>车牌号 *</label>
-        <InputText v-model="vehicleForm.plate_number" class="w-full" />
-      </div>
-      <div class="field">
-        <label>品牌</label>
-        <InputText v-model="vehicleForm.brand" class="w-full" />
-      </div>
-      <div class="field">
-        <label>型号</label>
-        <InputText v-model="vehicleForm.model" class="w-full" />
-      </div>
-      <div class="field">
-        <label>年份</label>
-        <InputNumber v-model="vehicleForm.year" class="w-full" :useGrouping="false" />
-      </div>
-      <div class="field">
-        <label>动力类型 *</label>
-        <Dropdown v-model="vehicleForm.power_type" :options="powerTypes" optionLabel="label" optionValue="value"
-          class="w-full" />
-      </div>
-      <div class="field">
-        <label>当前里程</label>
-        <InputNumber v-model="vehicleForm.current_mileage" class="w-full" suffix=" km" />
-      </div>
-      <div class="field">
-        <label>购车时间</label>
-        <Calendar v-model="vehicleForm.purchase_date" class="w-full" dateFormat="yy-mm-dd" showIcon />
+      :modal="true" :breakpoints="{ '960px': '85vw', '640px': '95vw' }" :style="{ width: '640px' }">
+      <div class="vehicle-form-scroll">
+        <!-- 基本信息 -->
+        <h3 class="form-section-title">基本信息</h3>
+        <div class="formgrid grid">
+          <div class="field col-12 md:col-6">
+            <label>车牌号 *</label>
+            <InputText v-model="vehicleForm.plate_number" class="w-full" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>动力类型 *</label>
+            <Dropdown v-model="vehicleForm.power_type" :options="powerTypes" optionLabel="label" optionValue="value"
+              class="w-full" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>品牌</label>
+            <InputText v-model="vehicleForm.brand" class="w-full" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>型号</label>
+            <InputText v-model="vehicleForm.model" class="w-full" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>年份</label>
+            <InputNumber v-model="vehicleForm.year" class="w-full" :useGrouping="false" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>车身颜色</label>
+            <InputText v-model="vehicleForm.color" class="w-full" placeholder="如：珍珠白" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>车架号 (VIN)</label>
+            <InputText v-model="vehicleForm.vin" class="w-full" maxlength="17" placeholder="17 位车架号" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>发动机号</label>
+            <InputText v-model="vehicleForm.engine_number" class="w-full" />
+          </div>
+        </div>
+
+        <!-- 车险与车辆参数 -->
+        <h3 class="form-section-title">车险与车辆参数</h3>
+        <div class="formgrid grid">
+          <div class="field col-12 md:col-6">
+            <label>初登日期</label>
+            <Calendar v-model="vehicleForm.registration_date" class="w-full" dateFormat="yy-mm-dd" showIcon />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>使用性质</label>
+            <Dropdown v-model="vehicleForm.usage_nature" :options="usageNatureOptions" optionLabel="label"
+              optionValue="value" class="w-full" placeholder="选择使用性质" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>排量 (L)</label>
+            <InputNumber v-model="vehicleForm.displacement" class="w-full" :min="0" :minFractionDigits="1"
+              :maxFractionDigits="2" placeholder="如 2.0" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>核定载客人数</label>
+            <InputNumber v-model="vehicleForm.seats" class="w-full" :min="1" :max="100" suffix=" 座" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>购车价格 / 新车购置价 (元)</label>
+            <InputNumber v-model="vehicleForm.purchase_price" class="w-full" :min="0" :maxFractionDigits="2" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>当前里程</label>
+            <InputNumber v-model="vehicleForm.current_mileage" class="w-full" suffix=" km" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>购车时间</label>
+            <Calendar v-model="vehicleForm.purchase_date" class="w-full" dateFormat="yy-mm-dd" showIcon />
+          </div>
+        </div>
+
+        <!-- 车贷信息 -->
+        <h3 class="form-section-title">车贷信息</h3>
+        <div class="field">
+          <div class="flex align-items-center gap-2">
+            <Checkbox v-model="vehicleForm.has_car_loan" :binary="true" inputId="vehicle_has_loan" />
+            <label for="vehicle_has_loan" class="loan-checkbox-label">有车贷</label>
+          </div>
+        </div>
+        <div v-if="vehicleForm.has_car_loan" class="formgrid grid">
+          <div class="field col-12 md:col-6">
+            <label>车贷总期数</label>
+            <InputNumber v-model="vehicleForm.loan_periods" class="w-full" :min="1" :max="600" suffix=" 期" />
+          </div>
+          <div class="field col-12 md:col-6">
+            <label>每期还款 (元)</label>
+            <InputNumber v-model="vehicleForm.loan_monthly_payment" class="w-full" :min="0"
+              :maxFractionDigits="2" />
+          </div>
+          <div v-if="loanTotalEstimate" class="col-12 text-600 text-sm loan-total-hint">
+            预计总还款：¥{{ formatCurrency(loanTotalEstimate) }}
+          </div>
+        </div>
+
+        <div class="field">
+          <label>备注</label>
+          <Textarea v-model="vehicleForm.description" rows="2" class="w-full" />
+        </div>
       </div>
 
       <template #footer>
@@ -89,7 +175,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { vehicleAPI } from '../api'
 import { formatDate as fmtDate, toLocalDateString, parseLocalDate } from '../utils/date'
@@ -104,16 +190,31 @@ const showDialog = ref(false)
 const saving = ref(false)
 const editingVehicle = ref(null)
 
-// 表单数据
-const vehicleForm = ref({
+const createEmptyForm = () => ({
   plate_number: '',
   brand: '',
   model: '',
   year: null,
+  color: '',
+  vin: '',
+  engine_number: '',
   power_type: 'fuel',
+  displacement: null,
+  seats: null,
+  purchase_price: null,
   current_mileage: 0,
-  purchase_date: null
+  purchase_date: null,
+  registration_date: null,
+  usage_nature: '',
+  has_car_loan: false,
+  loan_periods: null,
+  loan_monthly_payment: null,
+  photo_url: '',
+  description: ''
 })
+
+// 表单数据
+const vehicleForm = ref(createEmptyForm())
 
 // 动力类型选项
 const powerTypes = [
@@ -121,6 +222,28 @@ const powerTypes = [
   { label: '纯电', value: 'electric' },
   { label: '混动', value: 'hybrid' }
 ]
+
+// 使用性质选项
+const usageNatureOptions = [
+  { label: '非营运', value: '非营运' },
+  { label: '营运', value: '营运' },
+  { label: '租赁', value: '租赁' },
+  { label: '公务', value: '公务' },
+  { label: '其他', value: '其他' }
+]
+
+const toNumberOrNull = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
+const loanTotalEstimate = computed(() => {
+  const periods = Number(vehicleForm.value.loan_periods)
+  const payment = Number(vehicleForm.value.loan_monthly_payment)
+  if (!Number.isFinite(periods) || !Number.isFinite(payment) || periods <= 0 || payment <= 0) return null
+  return periods * payment
+})
 
 // 获取车辆列表
 const loadVehicles = async () => {
@@ -137,12 +260,33 @@ const loadVehicles = async () => {
   }
 }
 
+const openAddDialog = () => {
+  editingVehicle.value = null
+  vehicleForm.value = createEmptyForm()
+  showDialog.value = true
+}
+
 // 编辑车辆
 const editVehicle = (vehicle) => {
   editingVehicle.value = vehicle
   vehicleForm.value = {
+    ...createEmptyForm(),
     ...vehicle,
-    purchase_date: parseLocalDate(vehicle.purchase_date)
+    year: toNumberOrNull(vehicle.year),
+    displacement: toNumberOrNull(vehicle.displacement),
+    seats: toNumberOrNull(vehicle.seats),
+    purchase_price: toNumberOrNull(vehicle.purchase_price),
+    current_mileage: Number(vehicle.current_mileage || 0),
+    loan_periods: toNumberOrNull(vehicle.loan_periods),
+    loan_monthly_payment: toNumberOrNull(vehicle.loan_monthly_payment),
+    has_car_loan: vehicle.has_car_loan === true || vehicle.has_car_loan === 1 || vehicle.has_car_loan === '1',
+    purchase_date: parseLocalDate(vehicle.purchase_date),
+    registration_date: parseLocalDate(vehicle.registration_date),
+    color: vehicle.color || '',
+    vin: vehicle.vin || '',
+    engine_number: vehicle.engine_number || '',
+    usage_nature: vehicle.usage_nature || '',
+    description: vehicle.description || ''
   }
   showDialog.value = true
 }
@@ -156,9 +300,14 @@ const saveVehicle = async () => {
 
   saving.value = true
   try {
+    const form = vehicleForm.value
     const payload = {
-      ...vehicleForm.value,
-      purchase_date: toLocalDateString(vehicleForm.value.purchase_date)
+      ...form,
+      purchase_date: toLocalDateString(form.purchase_date),
+      registration_date: toLocalDateString(form.registration_date),
+      has_car_loan: !!form.has_car_loan,
+      loan_periods: form.has_car_loan ? form.loan_periods : null,
+      loan_monthly_payment: form.has_car_loan ? form.loan_monthly_payment : null
     }
 
     let res
@@ -199,19 +348,16 @@ const deleteVehicle = async (id) => {
 // 重置表单
 const resetForm = () => {
   editingVehicle.value = null
-  vehicleForm.value = {
-    plate_number: '',
-    brand: '',
-    model: '',
-    year: null,
-    power_type: 'fuel',
-    current_mileage: 0,
-    purchase_date: null
-  }
+  vehicleForm.value = createEmptyForm()
 }
 
 const formatDate = (date) => {
   return fmtDate(date, '未知')
+}
+
+const formatCurrency = (val) => {
+  if (val === null || val === undefined || val === '') return '0.00'
+  return Number(val).toFixed(2)
 }
 
 const getPowerTypeLabel = (type) => {
@@ -219,7 +365,7 @@ const getPowerTypeLabel = (type) => {
   return labels[type] || type
 }
 
-const formatNumber = (num) => num ? num.toLocaleString() : 0
+const formatNumber = (num) => num ? Number(num).toLocaleString() : 0
 
 onMounted(() => {
   loadVehicles()
@@ -235,6 +381,31 @@ onMounted(() => {
   display: block;
   margin-bottom: 0.5rem;
   font-weight: 600;
+}
+
+.vehicle-form-scroll {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.form-section-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--cn-text, #101828);
+  margin: 0.25rem 0 0.75rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--cn-border, #e4e7ec);
+}
+
+.loan-checkbox-label {
+  display: inline !important;
+  margin: 0 !important;
+  font-weight: 600;
+}
+
+.loan-total-hint {
+  margin-top: -0.5rem;
 }
 
 .power-type-fuel {

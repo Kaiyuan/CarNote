@@ -589,9 +589,17 @@ const exportVehicles = async () => {
         if (res.success) {
             const columns = {
                 plate_number: '车牌号', brand: '品牌', model: '型号', year: '年份',
-                color: '颜色', current_mileage: '当前里程', power_type: '动力类型'
+                color: '颜色', vin: '车架号', engine_number: '发动机号',
+                power_type: '动力类型', displacement: '排量(L)', registration_date: '初登日期',
+                usage_nature: '使用性质', seats: '核定载客人数', purchase_price: '购车价格',
+                current_mileage: '当前里程', purchase_date: '购车时间',
+                has_car_loan: '是否有车贷', loan_periods: '车贷期数', loan_monthly_payment: '每期还款'
             }
-            const csv = convertToCSV(res.data, columns)
+            const rows = res.data.map(item => ({
+                ...item,
+                has_car_loan: item.has_car_loan === true || item.has_car_loan === 1 || item.has_car_loan === '1' ? '是' : '否'
+            }))
+            const csv = convertToCSV(rows, columns)
             downloadFile(csv, `车辆列表_${new Date().toLocaleDateString()}.csv`)
         }
     } catch (e) { toast.add({ severity: 'error', summary: '导出失败' }) }

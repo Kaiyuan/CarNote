@@ -4,6 +4,7 @@ const { transaction } = require('../config/database');
 const { authenticateUser } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { normalizeServiceType } = require('../utils/carCare');
+const { normalizeVehicleExtras } = require('../utils/vehicle');
 
 /**
  * 验证导入数据
@@ -67,9 +68,20 @@ router.post('/execute', authenticateUser, asyncHandler(async (req, res) => {
                 if (existing && existing.length > 0) {
                     targetId = existing[0].id;
                 } else {
+                    const extras = normalizeVehicleExtras(vehicle);
                     const result = await tx.query(
-                        'INSERT INTO vehicles (user_id, plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                        [userId, vehicle.plate_number, vehicle.brand, vehicle.model, vehicle.year, vehicle.power_type, vehicle.current_mileage, vehicle.purchase_date, vehicle.photo_url, vehicle.description]
+                        `INSERT INTO vehicles
+                         (user_id, plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description,
+                          vin, engine_number, color, registration_date, usage_nature, seats, displacement, purchase_price,
+                          has_car_loan, loan_periods, loan_monthly_payment)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [
+                            userId, vehicle.plate_number, vehicle.brand, vehicle.model, vehicle.year, vehicle.power_type,
+                            vehicle.current_mileage, vehicle.purchase_date, vehicle.photo_url, vehicle.description,
+                            extras.vin, extras.engine_number, extras.color, extras.registration_date, extras.usage_nature,
+                            extras.seats, extras.displacement, extras.purchase_price, extras.has_car_loan,
+                            extras.loan_periods, extras.loan_monthly_payment
+                        ]
                     );
                     targetId = result.lastID;
                 }

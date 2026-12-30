@@ -255,7 +255,7 @@ function normalizePgRows(rows) {
     return rows.map(row => {
         const newRow = normalizeRowTimestamps({ ...row });
         for (const key in newRow) {
-            if (/count|sum|avg|total|mileage|cost|amount|price|premium|claim_amount/i.test(key) && typeof newRow[key] === 'string') {
+            if (/count|sum|avg|total|mileage|cost|amount|price|premium|claim_amount|displacement|loan_monthly_payment/i.test(key) && typeof newRow[key] === 'string') {
                 const val = Number(newRow[key]);
                 if (!isNaN(val)) newRow[key] = val;
             }

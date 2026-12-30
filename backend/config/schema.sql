@@ -84,6 +84,18 @@ CREATE TABLE IF NOT EXISTS vehicles (
 
     description TEXT, -- 说明
 
+    vin VARCHAR(17), -- 车架号 (VIN)
+    engine_number VARCHAR(50), -- 发动机号
+    color VARCHAR(30), -- 车身颜色
+    registration_date DATE, -- 初次登记日期
+    usage_nature VARCHAR(50), -- 使用性质 (非营运/营运/租赁等)
+    seats INTEGER, -- 核定载客人数
+    displacement DECIMAL(4, 2), -- 排量 (L)
+    purchase_price DECIMAL(12, 2), -- 购车价格/新车购置价
+    has_car_loan BOOLEAN DEFAULT 0, -- 是否有车贷
+    loan_periods INTEGER, -- 车贷总期数
+    loan_monthly_payment DECIMAL(10, 2), -- 每期还款金额
+
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

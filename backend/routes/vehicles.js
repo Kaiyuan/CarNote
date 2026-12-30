@@ -8,6 +8,7 @@ const router = express.Router();
 const { query, get } = require('../config/database');
 const { authenticateUser, optionalApiKey } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
+const { normalizeVehicleExtras } = require('../utils/vehicle');
 
 /**
  * 添加新车辆
@@ -63,11 +64,18 @@ router.post('/', authenticateUser, asyncHandler(async (req, res) => {
     }
 
     // 插入车辆数据
+    const extras = normalizeVehicleExtras(req.body);
     const result = await query(
-        `INSERT INTO vehicles 
-         (user_id, plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [req.userId, plate_number, brand, model, year, power_type, current_mileage || 0, purchase_date, photo_url, description]
+        `INSERT INTO vehicles
+         (user_id, plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description,
+          vin, engine_number, color, registration_date, usage_nature, seats, displacement, purchase_price,
+          has_car_loan, loan_periods, loan_monthly_payment)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+            req.userId, plate_number, brand, model, year, power_type, current_mileage || 0, purchase_date, photo_url, description,
+            extras.vin, extras.engine_number, extras.color, extras.registration_date, extras.usage_nature, extras.seats,
+            extras.displacement, extras.purchase_price, extras.has_car_loan, extras.loan_periods, extras.loan_monthly_payment
+        ]
     );
 
     res.status(201).json({
@@ -93,9 +101,9 @@ router.get('/', authenticateUser, asyncHandler(async (req, res) => {
 
     // 搜索过滤
     if (search) {
-        sql += ' AND (plate_number LIKE ? OR brand LIKE ? OR model LIKE ?)';
+        sql += ' AND (plate_number LIKE ? OR brand LIKE ? OR model LIKE ? OR vin LIKE ? OR engine_number LIKE ? OR color LIKE ?)';
         const searchPattern = `%${search}%`;
-        params.push(searchPattern, searchPattern, searchPattern);
+        params.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
     }
 
     // 动力类型过滤
@@ -221,7 +229,7 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
 
     // 检查车辆是否存在且属于该用户
     const vehicle = await get(
-        'SELECT id FROM vehicles WHERE id = ? AND user_id = ?',
+        'SELECT * FROM vehicles WHERE id = ? AND user_id = ?',
         [req.params.id, req.userId]
     );
 
@@ -248,13 +256,21 @@ router.put('/:id', authenticateUser, asyncHandler(async (req, res) => {
     }
 
     // 更新车辆信息
+    const extras = normalizeVehicleExtras(req.body, vehicle);
     await query(
-        `UPDATE vehicles 
-         SET plate_number = ?, brand = ?, model = ?, year = ?, 
-             power_type = ?, current_mileage = ?, purchase_date = ?, photo_url = ?, 
-             description = ?, updated_at = CURRENT_TIMESTAMP
+        `UPDATE vehicles
+         SET plate_number = ?, brand = ?, model = ?, year = ?,
+             power_type = ?, current_mileage = ?, purchase_date = ?, photo_url = ?,
+             description = ?, vin = ?, engine_number = ?, color = ?, registration_date = ?,
+             usage_nature = ?, seats = ?, displacement = ?, purchase_price = ?,
+             has_car_loan = ?, loan_periods = ?, loan_monthly_payment = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description, req.params.id]
+        [
+            plate_number, brand, model, year, power_type, current_mileage, purchase_date, photo_url, description,
+            extras.vin, extras.engine_number, extras.color, extras.registration_date, extras.usage_nature,
+            extras.seats, extras.displacement, extras.purchase_price, extras.has_car_loan,
+            extras.loan_periods, extras.loan_monthly_payment, req.params.id
+        ]
     );
 
     res.json({

@@ -253,12 +253,29 @@
                 <span class="cn-info-value">{{ [selectedVehicle.brand, selectedVehicle.model].filter(Boolean).join(' ') || '未填写' }}</span>
               </div>
               <div class="cn-info-row">
+                <span class="cn-info-label">车架号</span>
+                <span class="cn-info-value">{{ selectedVehicle.vin || '未填写' }}</span>
+              </div>
+              <div class="cn-info-row">
+                <span class="cn-info-label">初登日期</span>
+                <span class="cn-info-value">{{ selectedVehicle.registration_date ? formatDate(selectedVehicle.registration_date) : '未填写' }}</span>
+              </div>
+              <div class="cn-info-row">
                 <span class="cn-info-label">当前里程</span>
                 <span class="cn-info-value">{{ formatNumber(selectedVehicle.current_mileage) }} km</span>
               </div>
               <div class="cn-info-row">
                 <span class="cn-info-label">购车时间</span>
                 <span class="cn-info-value">{{ selectedVehicle.purchase_date ? formatDate(selectedVehicle.purchase_date) : '未填写' }}</span>
+              </div>
+              <div class="cn-info-row">
+                <span class="cn-info-label">车贷</span>
+                <span class="cn-info-value">
+                  <template v-if="selectedVehicle.has_car_loan">
+                    {{ selectedVehicle.loan_periods || '-' }} 期 · 每期 {{ formatCurrency(selectedVehicle.loan_monthly_payment) }}
+                  </template>
+                  <template v-else>无车贷</template>
+                </span>
               </div>
               <div class="cn-info-row">
                 <span class="cn-info-label">年度花费</span>

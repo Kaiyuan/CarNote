@@ -8,6 +8,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const { invalidateUserSessions } = require('../utils/session');
 const { recalculateVehicleLogs } = require('./energy');
 const { normalizeServiceType } = require('../utils/carCare');
+const { normalizeVehicleExtras } = require('../utils/vehicle');
 
 // All routes here require admin
 router.use(authenticateUser, isAdmin);
@@ -219,7 +220,7 @@ router.get('/vehicles', asyncHandler(async (req, res) => {
         startDate: start_date,
         endDate: end_date,
         dateColumn: 'v.purchase_date',
-        searchColumns: ['v.plate_number', 'v.brand', 'v.model', 'u.username', 'u.nickname']
+        searchColumns: ['v.plate_number', 'v.brand', 'v.model', 'v.vin', 'v.engine_number', 'v.color', 'u.username', 'u.nickname']
     });
     const sql = `SELECT v.*, u.username as owner_name
                  FROM vehicles v
@@ -231,10 +232,34 @@ router.get('/vehicles', asyncHandler(async (req, res) => {
 }));
 
 router.put('/vehicles/:id', asyncHandler(async (req, res) => {
-    const { plate_number, brand, model, year, power_type, current_mileage, purchase_date, description } = req.body;
+    const existing = await get('SELECT * FROM vehicles WHERE id = ?', [req.params.id]);
+    if (!existing) {
+        return res.status(404).json({ success: false, message: '车辆不存在' });
+    }
+
+    const {
+        plate_number,
+        brand,
+        model,
+        year,
+        power_type,
+        current_mileage,
+        purchase_date,
+        description
+    } = req.body;
+    const extras = normalizeVehicleExtras(req.body, existing);
     await query(
-        `UPDATE vehicles SET plate_number=?, brand=?, model=?, year=?, power_type=?, current_mileage=?, purchase_date=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-        [plate_number, brand, model, year, power_type, current_mileage, purchase_date, description, req.params.id]
+        `UPDATE vehicles
+         SET plate_number=?, brand=?, model=?, year=?, power_type=?, current_mileage=?, purchase_date=?, description=?,
+             vin=?, engine_number=?, color=?, registration_date=?, usage_nature=?, seats=?, displacement=?,
+             purchase_price=?, has_car_loan=?, loan_periods=?, loan_monthly_payment=?, updated_at=CURRENT_TIMESTAMP
+         WHERE id=?`,
+        [
+            plate_number, brand, model, year, power_type, current_mileage, purchase_date, description,
+            extras.vin, extras.engine_number, extras.color, extras.registration_date, extras.usage_nature,
+            extras.seats, extras.displacement, extras.purchase_price, extras.has_car_loan,
+            extras.loan_periods, extras.loan_monthly_payment, req.params.id
+        ]
     );
     res.json({ success: true, message: '车辆信息已更新' });
 }));
