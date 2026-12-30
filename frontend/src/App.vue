@@ -117,7 +117,7 @@ const mobileMenuVisible = ref(false)
 const siteStore = useSiteStore()
 const { locale, supportedLocales } = useI18n()
 const { isDark, cycleMode } = useTheme()
-const appVersion = ref(__APP_VERSION__ || '1.3.12')
+const appVersion = ref(__APP_VERSION__ || '1.3.13')
 
 const mobileNavItems = computed(() => [
   { label: '首页', shortLabel: '首页', icon: 'pi pi-home', path: '/' },

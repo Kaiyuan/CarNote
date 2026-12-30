@@ -313,7 +313,7 @@ const themeOptions = computed(() => [
     { label: t('跟随系统'), value: 'system' }
 ])
 
-const appVersion = ref(__APP_VERSION__ || '1.3.12')
+const appVersion = ref(__APP_VERSION__ || '1.3.13')
 
 const loading = ref(false)
 const saving = ref(false)
